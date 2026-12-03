@@ -364,7 +364,7 @@ const ASSET_TYPES = [
   { id: "etf_thematic", label: "ETF temático / setorial", isStock: false, isEtf: true },
   { id: "etf_gold", label: "ETC Ouro / matérias-primas", isStock: false, isEtf: true },
   { id: "crypto", label: "Cripto / especulativo", isStock: false, isEtf: false },
-  { id: "cash", label: "Liquidez / cash", isStock: false, isEtf: false },
+  { id: "cash", label: "Liquidez / mercado monetário", isStock: false, isEtf: false },
 ];
 
 const PORTFOLIO_ANALYSTS = [
@@ -443,6 +443,10 @@ let portfolioSearchTimeout = null;
 
 function savePortfolio() {
   localStorage.setItem("aa_portfolio_all_v1", JSON.stringify(portfolio));
+}
+
+function findPortfolioIndexById(id) {
+  return portfolio.findIndex((p) => String(p.id) === String(id));
 }
 
 function classifyAsset(item) {
@@ -592,8 +596,9 @@ async function addPortfolioPosition() {
   }
 }
 
-function updatePositionType(index, newType) {
-  if (!portfolio[index]) return;
+function updatePositionType(id, newType) {
+  const index = findPortfolioIndexById(id);
+  if (index < 0 || !portfolio[index]) return;
   portfolio[index].type = newType;
   if (newType !== "stock") {
     portfolio[index].gicsSector = "";
@@ -606,23 +611,26 @@ function updatePositionType(index, newType) {
   renderPortfolio();
 }
 
-function updatePositionSector(index, newSector) {
-  if (!portfolio[index]) return;
+function updatePositionSector(id, newSector) {
+  const index = findPortfolioIndexById(id);
+  if (index < 0 || !portfolio[index]) return;
   portfolio[index].gicsSector = GICS_SECTORS.includes(newSector) ? newSector : "";
   savePortfolio();
   renderPortfolio();
 }
 
-function updatePositionShares(index, rawVal) {
-  if (!portfolio[index]) return;
+function updatePositionShares(id, rawVal) {
+  const index = findPortfolioIndexById(id);
+  if (index < 0 || !portfolio[index]) return;
   const parsed = parseFloat(String(rawVal).replace(",", "."));
   portfolio[index].shares = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
   savePortfolio();
   renderPortfolio();
 }
 
-function updatePositionTer(index, rawTer) {
-  if (!portfolio[index]) return;
+function updatePositionTer(id, rawTer) {
+  const index = findPortfolioIndexById(id);
+  if (index < 0 || !portfolio[index]) return;
   const cleaned = String(rawTer).trim().replace(",", ".");
   if (!cleaned || cleaned.toLowerCase() === "n/d") {
     portfolio[index].ter = null;
@@ -634,7 +642,9 @@ function updatePositionTer(index, rawTer) {
   renderPortfolio();
 }
 
-function removePortfolioPosition(index) {
+function removePortfolioPosition(id) {
+  const index = findPortfolioIndexById(id);
+  if (index < 0) return;
   portfolio.splice(index, 1);
   savePortfolio();
   renderPortfolio();
@@ -681,19 +691,28 @@ function scoreLabelPt(score) {
 
 function computeUnifiedPortfolioMetrics() {
   let total = 0;
-  const processedPositions = portfolio.map((p) => {
-    const q = quotes[p.ticker];
-    const price = q ? q.price : 0;
-    const gicsSector = p.type === "stock" ? p.gicsSector || "" : "";
-    const pe = q ? q.pe : null;
-    const value = (p.shares || 0) * price;
-    total += value;
-    return { ...p, price, gicsSector, pe, value };
-  });
+  const processedPositions = portfolio
+    .map((p, idx) => {
+      const q = quotes[p.ticker];
+      const price = q ? q.price : 0;
+      const gicsSector = p.type === "stock" ? p.gicsSector || "" : "";
+      const pe = q ? q.pe : null;
+      const value = (p.shares || 0) * price;
+      total += value;
+      return {
+        ...p,
+        id: p.id || `pos_${idx}_${p.ticker}`,
+        price,
+        gicsSector,
+        pe,
+        value,
+      };
+    })
+    .sort((a, b) => b.value - a.value);
 
   if (total <= 0) return { total: 0, stockTotalValue: 0, processedPositions, metrics: null };
 
-  const count = portfolio.length;
+  const count = processedPositions.length;
   const maxWeight = Math.max(...processedPositions.map((p) => (p.value / total) * 100));
   const stockPositions = processedPositions.filter((p) => p.type === "stock");
   const stockTotalValue = stockPositions.reduce((acc, s) => acc + s.value, 0);
@@ -797,7 +816,10 @@ function computeUnifiedPortfolioMetrics() {
 }
 
 function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage) {
-  const validSlices = slices.filter((s) => s.value > 0);
+  const validSlices = slices
+    .filter((s) => s.value > 0)
+    .sort((a, b) => b.value - a.value);
+
   if (!validSlices.length) {
     return `<div class="md:col-span-12 py-10 text-center text-xs text-slate-400">${esc(emptyMessage)}</div>`;
   }
@@ -884,7 +906,9 @@ function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
     return;
   }
 
-  const individualStocks = processedPositions.filter((p) => p.type === "stock" && p.value > 0);
+  const individualStocks = processedPositions
+    .filter((p) => p.type === "stock" && p.value > 0)
+    .sort((a, b) => b.value - a.value);
 
   if (selectedPortfolioChartTab === "stocks") {
     const slices = individualStocks.map((s) => ({
@@ -906,10 +930,10 @@ function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
       const key = s.gicsSector || "Sem setor GICS selecionado";
       sectorTotals[key] = (sectorTotals[key] || 0) + s.value;
     }
-    const slices = Object.entries(sectorTotals).map(([label, value]) => ({
-      label,
-      value,
-    }));
+    const slices = Object.entries(sectorTotals)
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value);
+
     content.innerHTML = buildPieChartHtml(
       slices,
       `${money(stockTotalValue)} €`,
@@ -1005,14 +1029,15 @@ function renderPortfolio() {
   }
 
   tbody.innerHTML = processedPositions
-    .map((pos, idx) => {
+    .map((pos) => {
+      const posIdEsc = esc(pos.id);
       const weightPct = total > 0 ? (pos.value / total) * 100 : 0;
       const typeMeta = ASSET_TYPES.find((t) => t.id === pos.type) || ASSET_TYPES[0];
 
       const sectorCell =
         pos.type === "stock"
           ? `<select
-              onchange="updatePositionSector(${idx}, this.value)"
+              onchange="updatePositionSector('${posIdEsc}', this.value)"
               class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
             >
               <option value="" ${!pos.gicsSector ? "selected" : ""}>Selecionar setor GICS...</option>
@@ -1028,7 +1053,7 @@ function renderPortfolio() {
               type="text"
               value="${pos.ter != null ? esc(String(pos.ter).replace(".", ",")) : ""}"
               placeholder="n/d"
-              onchange="updatePositionTer(${idx}, this.value)"
+              onchange="updatePositionTer('${posIdEsc}', this.value)"
               class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs focus:outline-none focus:border-blue-500"
             >
             <span class="text-[10px] text-slate-500 mt-0.5">%</span>
@@ -1042,7 +1067,7 @@ function renderPortfolio() {
         </td>
         <td class="p-3">
           <select
-            onchange="updatePositionType(${idx}, this.value)"
+            onchange="updatePositionType('${posIdEsc}', this.value)"
             class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
           >
             ${ASSET_TYPES.map(
@@ -1057,7 +1082,7 @@ function renderPortfolio() {
             step="any"
             min="0"
             value="${pos.shares}"
-            onchange="updatePositionShares(${idx}, this.value)"
+            onchange="updatePositionShares('${posIdEsc}', this.value)"
             class="w-28 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
           >
           <div class="text-[10px] text-slate-400 mt-1">= €${money(pos.value)}</div>
@@ -1069,7 +1094,7 @@ function renderPortfolio() {
         <td class="p-3 text-right">
           <button
             type="button"
-            onclick="removePortfolioPosition(${idx})"
+            onclick="removePortfolioPosition('${posIdEsc}')"
             title="Remover posição"
             class="text-slate-500 hover:text-red-400 px-2 py-1 text-sm transition"
           >✕</button>
