@@ -9,6 +9,35 @@ const COPY = {
   Dalio: "P/E < 22 em setor defensivo, ou ano resiliente.",
 };
 
+const GICS_SECTORS = [
+  "Energia",
+  "Materiais",
+  "Indústria",
+  "Consumo Discricionário",
+  "Consumo Básico",
+  "Saúde",
+  "Financeiro",
+  "Tecnologias de Informação",
+  "Serviços de Comunicação",
+  "Utilidades",
+  "Imobiliário",
+];
+
+const CHART_COLORS = [
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#8b5cf6",
+  "#ec4899",
+  "#06b6d4",
+  "#f97316",
+  "#84cc16",
+  "#14b8a6",
+  "#a855f7",
+  "#ef4444",
+  "#64748b",
+];
+
 let quotes = {};
 let watchlist = JSON.parse(localStorage.getItem("aa_watchlist_v7") || "null") || ["RELIANCE.NS", "GALP.LS", "NVDA", "PETR4.SA"];
 let recent = JSON.parse(localStorage.getItem("aa_recent_v1") || "null") || [];
@@ -131,7 +160,7 @@ async function refresh(symbols) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const portfolioTickers = portfolio.map(p => p.ticker);
+  const portfolioTickers = portfolio.map((p) => p.ticker);
   refresh([...screenerTickers(), ...watchlist, ...portfolioTickers]).catch(() => {
     const err = document.getElementById("loadError");
     if (err) {
@@ -141,7 +170,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   setInterval(() => {
     if (document.hidden) return;
-    const pTickers = portfolio.map(p => p.ticker);
+    const pTickers = portfolio.map((p) => p.ticker);
     refresh([...screenerTickers(), ...watchlist, ...pTickers]).catch(() => {});
   }, 30000);
   injectFooter();
@@ -221,8 +250,10 @@ function setGlobalProfile(next) {
         ? "p-3 rounded-lg border text-center font-bold transition border-blue-500 bg-blue-900/40 text-blue-400 text-xs"
         : "p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs";
   });
-  document.getElementById("activeProfileBadgeScreener").textContent = "Analista: " + next;
-  document.getElementById("activeProfileBadgeWatchlist").textContent = "Analista: " + next;
+  const badgeScr = document.getElementById("activeProfileBadgeScreener");
+  const badgeWatch = document.getElementById("activeProfileBadgeWatchlist");
+  if (badgeScr) badgeScr.textContent = "Analista: " + next;
+  if (badgeWatch) badgeWatch.textContent = "Analista: " + next;
   renderScreenerTable();
   renderWatchlistTable();
 }
@@ -323,16 +354,17 @@ function selectFooter(p) {
 }
 
 /* ============================================================================
-   SEPARADOR PORTEFÓLIO — OS 6 ANALISTAS (BUFFETT, LYNCH, FISHER, BOGLE, SWENSEN, BERNSTEIN)
+   SEPARADOR PORTEFÓLIO — SETORES GICS, GRÁFICOS CIRCULARES E ANALISTAS
    ============================================================================ */
 
 const ASSET_TYPES = [
-  { id: "stock", label: "Ação individual", isStock: true },
+  { id: "stock", label: "Ação individual", isStock: true, isEtf: false },
   { id: "etf_broad", label: "ETF de ações", isStock: false, isEtf: true },
   { id: "etf_bond", label: "ETF de obrigações", isStock: false, isEtf: true },
   { id: "etf_thematic", label: "ETF temático / setorial", isStock: false, isEtf: true },
-  { id: "crypto", label: "Cripto / especulativo", isStock: false },
-  { id: "cash", label: "Liquidez / cash", isStock: false },
+  { id: "etf_gold", label: "ETC Ouro / matérias-primas", isStock: false, isEtf: true },
+  { id: "crypto", label: "Cripto / especulativo", isStock: false, isEtf: false },
+  { id: "cash", label: "Liquidez / cash", isStock: false, isEtf: false },
 ];
 
 const PORTFOLIO_ANALYSTS = [
@@ -405,6 +437,7 @@ const PORTFOLIO_ANALYSTS = [
 
 let portfolio = JSON.parse(localStorage.getItem("aa_portfolio_all_v1") || "[]");
 let selectedPortfolioAnalyst = localStorage.getItem("aa_portfolio_analyst_all_v1") || "buffett";
+let selectedPortfolioChartTab = localStorage.getItem("aa_portfolio_chart_tab_v1") || "assets";
 let pendingPortfolioAsset = null;
 let portfolioSearchTimeout = null;
 
@@ -457,7 +490,7 @@ function handlePortfolioSearchInput(e) {
                 <span class="text-xs text-slate-400 block">${esc(item.name)}</span>
               </div>
               <span class="text-[10px] bg-blue-900 text-blue-300 px-2 py-1 rounded">${esc(item.exch)}</span>
-            </button>`
+            </button>`,
         )
         .join("");
       dropdown.classList.remove("hidden");
@@ -537,6 +570,7 @@ async function addPortfolioPosition() {
       ticker: candidate.symbol.toUpperCase(),
       name: finalName,
       type: detectedType,
+      gicsSector: "",
       shares: sharesVal,
       ter: detectedTer,
     });
@@ -550,7 +584,7 @@ async function addPortfolioPosition() {
 
   feedback.textContent = `Adicionado/Atualizado: ${finalName}.`;
   feedback.className = "text-sm text-slate-300";
-  
+
   if (!quotes[candidate.symbol.toUpperCase()]) {
     refresh([candidate.symbol.toUpperCase()]);
   } else {
@@ -561,10 +595,20 @@ async function addPortfolioPosition() {
 function updatePositionType(index, newType) {
   if (!portfolio[index]) return;
   portfolio[index].type = newType;
+  if (newType !== "stock") {
+    portfolio[index].gicsSector = "";
+  }
   const typeMeta = ASSET_TYPES.find((t) => t.id === newType);
   if (!typeMeta || !typeMeta.isEtf) {
     portfolio[index].ter = null;
   }
+  savePortfolio();
+  renderPortfolio();
+}
+
+function updatePositionSector(index, newSector) {
+  if (!portfolio[index]) return;
+  portfolio[index].gicsSector = GICS_SECTORS.includes(newSector) ? newSector : "";
   savePortfolio();
   renderPortfolio();
 }
@@ -610,6 +654,12 @@ function selectPortfolioAnalyst(analystId) {
   renderPortfolio();
 }
 
+function setPortfolioChartTab(tabId) {
+  selectedPortfolioChartTab = tabId;
+  localStorage.setItem("aa_portfolio_chart_tab_v1", tabId);
+  renderPortfolio();
+}
+
 function scoreColorClass(score) {
   if (score >= 7) return "text-emerald-400";
   if (score >= 5) return "text-amber-400";
@@ -631,21 +681,24 @@ function scoreLabelPt(score) {
 
 function computeUnifiedPortfolioMetrics() {
   let total = 0;
-  const processedPositions = portfolio.map(p => {
+  const processedPositions = portfolio.map((p) => {
     const q = quotes[p.ticker];
     const price = q ? q.price : 0;
-    const sector = q ? q.sector : "Geral";
+    const gicsSector = p.type === "stock" ? p.gicsSector || "" : "";
     const pe = q ? q.pe : null;
     const value = (p.shares || 0) * price;
     total += value;
-    return { ...p, price, sector, pe, value };
+    return { ...p, price, gicsSector, pe, value };
   });
 
-  if (total <= 0) return { total: 0, processedPositions, metrics: null };
+  if (total <= 0) return { total: 0, stockTotalValue: 0, processedPositions, metrics: null };
 
   const count = portfolio.length;
-  const maxWeight = Math.max(...processedPositions.map(p => (p.value / total) * 100));
-  const sectorsSet = new Set(processedPositions.map(p => p.sector));
+  const maxWeight = Math.max(...processedPositions.map((p) => (p.value / total) * 100));
+  const stockPositions = processedPositions.filter((p) => p.type === "stock");
+  const stockTotalValue = stockPositions.reduce((acc, s) => acc + s.value, 0);
+
+  const sectorsSet = new Set(stockPositions.map((p) => p.gicsSector).filter(Boolean));
   const distinctSectors = sectorsSet.size;
 
   let broadWeight = 0;
@@ -683,13 +736,13 @@ function computeUnifiedPortfolioMetrics() {
   const avgPe = validPeCount > 0 ? sumPe / validPeCount : 18;
 
   const unknownEtfWeight = Math.max(0, etfTotalWeight - etfKnownTerWeight);
-  const effectiveTer = etfTotalWeight > 0 ? (weightedTerSum + unknownEtfWeight * 0.30) / etfTotalWeight : 0.15;
+  const effectiveTer = etfTotalWeight > 0 ? (weightedTerSum + unknownEtfWeight * 0.3) / etfTotalWeight : 0.15;
   const majorityMissingTer = etfTotalWeight > 0 && etfKnownTerWeight < etfTotalWeight * 0.5;
 
   let costsScore = 10;
   if (effectiveTer <= 0.15) costsScore = 10;
   else if (effectiveTer <= 0.25) costsScore = 8;
-  else if (effectiveTer <= 0.40) costsScore = 6;
+  else if (effectiveTer <= 0.4) costsScore = 6;
   else costsScore = 4;
   if (majorityMissingTer && costsScore > 6) costsScore = 6;
 
@@ -698,19 +751,20 @@ function computeUnifiedPortfolioMetrics() {
   let sectorSpreadScore = distinctSectors >= 3 ? 10 : distinctSectors === 2 ? 7 : 4;
   let lowSpecScore = specWeight <= 2 ? 10 : specWeight <= 10 ? 7 : 3;
 
-  let sweetSpotCountScore = (count >= 6 && count <= 15) ? 10 : count <= 20 ? 7 : 4;
+  let sweetSpotCountScore = count >= 6 && count <= 15 ? 10 : count <= 20 ? 7 : 4;
   let noDominantConcentrationScore = maxWeight <= 25 ? 10 : maxWeight <= 40 ? 7 : 4;
   let growthPotentialScore = 8;
-  let focusQualityScore = (count >= 5 && count <= 15) ? 10 : 7;
+  let focusQualityScore = count >= 5 && count <= 15 ? 10 : 7;
 
   let broadScore = Math.min(10, Math.max(0, Math.round(((broadWeight || (count >= 5 ? 60 : 30)) / 85) * 10)));
   let simplicityScore = count <= 6 ? 10 : count <= 12 ? 7 : 4;
   let diversificationScore = Math.min(10, Math.max(2, Math.round(distinctSectors * 2.5)));
-  let riskBalanceScore = (bondWeight >= 15) ? 9 : 6;
-  let multiAssetScore = (distinctSectors >= 3 || bondWeight > 0) ? 9 : 6;
+  let riskBalanceScore = bondWeight >= 15 ? 9 : 6;
+  let multiAssetScore = distinctSectors >= 3 || bondWeight > 0 ? 9 : 6;
 
   return {
     total,
+    stockTotalValue,
     processedPositions,
     metrics: {
       count,
@@ -737,9 +791,132 @@ function computeUnifiedPortfolioMetrics() {
         diversification: diversificationScore,
         riskBalance: riskBalanceScore,
         multiAsset: multiAssetScore,
-      }
-    }
+      },
+    },
   };
+}
+
+function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage) {
+  const validSlices = slices.filter((s) => s.value > 0);
+  if (!validSlices.length) {
+    return `<div class="md:col-span-12 py-10 text-center text-xs text-slate-400">${esc(emptyMessage)}</div>`;
+  }
+
+  const sum = validSlices.reduce((acc, s) => acc + s.value, 0);
+  let currentDeg = 0;
+  const gradientParts = validSlices.map((s, idx) => {
+    const pctVal = (s.value / sum) * 100;
+    const deg = (pctVal / 100) * 360;
+    const color = CHART_COLORS[idx % CHART_COLORS.length];
+    const start = currentDeg.toFixed(2);
+    const end = (currentDeg + deg).toFixed(2);
+    currentDeg += deg;
+    return { ...s, pctVal, color, segment: `${color} ${start}deg ${end}deg` };
+  });
+
+  const conicCss = gradientParts.map((g) => g.segment).join(", ");
+
+  return `
+    <div class="md:col-span-5 flex flex-col items-center justify-center py-2">
+      <div class="relative w-52 h-52 rounded-full shadow-inner flex items-center justify-center" style="background: conic-gradient(${conicCss});">
+        <div class="w-32 h-32 rounded-full bg-slate-900 border border-slate-700 flex flex-col items-center justify-center text-center px-2">
+          <span class="text-sm font-extrabold text-white">${esc(centerTitle)}</span>
+          <span class="text-[10px] text-slate-400 mt-0.5">${esc(centerSubtitle)}</span>
+        </div>
+      </div>
+    </div>
+    <div class="md:col-span-7 space-y-2 max-h-64 overflow-y-auto pr-1">
+      ${gradientParts
+        .map(
+          (item) => `
+        <div class="flex items-center justify-between text-xs bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
+            <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
+          </div>
+          <div class="flex items-center gap-3 shrink-0 ml-2">
+            <span class="text-slate-400">€${money(item.value)}</span>
+            <span class="font-bold text-white w-14 text-right">${item.pctVal.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</span>
+          </div>
+        </div>`,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
+  const section = document.getElementById("portfolioChartsSection");
+  const content = document.getElementById("portfolioChartContent");
+  if (!section || !content) return;
+
+  if (!processedPositions.length || total <= 0) {
+    section.classList.add("hidden");
+    content.innerHTML = "";
+    return;
+  }
+
+  section.classList.remove("hidden");
+
+  const tabs = ["assets", "stocks", "gics"];
+  for (const t of tabs) {
+    const btn = document.getElementById(
+      t === "assets" ? "chartTabAssets" : t === "stocks" ? "chartTabStocks" : "chartTabGics",
+    );
+    if (!btn) continue;
+    btn.className =
+      selectedPortfolioChartTab === t
+        ? "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow"
+        : "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white";
+  }
+
+  if (selectedPortfolioChartTab === "assets") {
+    const slices = processedPositions.map((p) => ({
+      label: `${p.name} (${p.ticker})`,
+      value: p.value,
+    }));
+    content.innerHTML = buildPieChartHtml(
+      slices,
+      `${money(total)} €`,
+      "Total Portefólio",
+      "Sem valores de mercado calculados para os ativos.",
+    );
+    return;
+  }
+
+  const individualStocks = processedPositions.filter((p) => p.type === "stock" && p.value > 0);
+
+  if (selectedPortfolioChartTab === "stocks") {
+    const slices = individualStocks.map((s) => ({
+      label: `${s.name} (${s.ticker})`,
+      value: s.value,
+    }));
+    content.innerHTML = buildPieChartHtml(
+      slices,
+      `${money(stockTotalValue)} €`,
+      "Total Ações Individuais",
+      "Não existem posições classificadas como «Ação individual» com valor positivo.",
+    );
+    return;
+  }
+
+  if (selectedPortfolioChartTab === "gics") {
+    const sectorTotals = {};
+    for (const s of individualStocks) {
+      const key = s.gicsSector || "Sem setor GICS selecionado";
+      sectorTotals[key] = (sectorTotals[key] || 0) + s.value;
+    }
+    const slices = Object.entries(sectorTotals).map(([label, value]) => ({
+      label,
+      value,
+    }));
+    content.innerHTML = buildPieChartHtml(
+      slices,
+      `${money(stockTotalValue)} €`,
+      "Base: Ações Individuais",
+      "Não existem posições classificadas como «Ação individual» com valor positivo.",
+    );
+  }
 }
 
 function evaluateAnalystUnified(analyst, metrics) {
@@ -807,6 +984,7 @@ function renderPortfolio() {
     wrap.classList.add("hidden");
     if (warning) warning.classList.add("hidden");
     analystsSection.classList.add("hidden");
+    renderPortfolioCharts(0, 0, []);
     tbody.innerHTML = "";
     document.getElementById("portfolioTotalValue").textContent = "0,00 €";
     return;
@@ -816,12 +994,12 @@ function renderPortfolio() {
   wrap.classList.remove("hidden");
   analystsSection.classList.remove("hidden");
 
-  const { total, processedPositions, metrics } = computeUnifiedPortfolioMetrics();
+  const { total, stockTotalValue, processedPositions, metrics } = computeUnifiedPortfolioMetrics();
 
   document.getElementById("portfolioTotalValue").textContent = `${money(total)} €`;
   if (warning) warning.classList.toggle("hidden", !(metrics && metrics.missingEtfTer));
 
-  const missingTickers = portfolio.filter(p => !quotes[p.ticker]).map(p => p.ticker);
+  const missingTickers = portfolio.filter((p) => !quotes[p.ticker]).map((p) => p.ticker);
   if (missingTickers.length > 0) {
     refresh(missingTickers);
   }
@@ -830,7 +1008,20 @@ function renderPortfolio() {
     .map((pos, idx) => {
       const weightPct = total > 0 ? (pos.value / total) * 100 : 0;
       const typeMeta = ASSET_TYPES.find((t) => t.id === pos.type) || ASSET_TYPES[0];
-      
+
+      const sectorCell =
+        pos.type === "stock"
+          ? `<select
+              onchange="updatePositionSector(${idx}, this.value)"
+              class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+            >
+              <option value="" ${!pos.gicsSector ? "selected" : ""}>Selecionar setor GICS...</option>
+              ${GICS_SECTORS.map(
+                (sec) => `<option value="${esc(sec)}" ${pos.gicsSector === sec ? "selected" : ""}>${esc(sec)}</option>`,
+              ).join("")}
+            </select>`
+          : `<span class="text-slate-500">—</span>`;
+
       const terCell = typeMeta.isEtf
         ? `<div class="inline-flex flex-col items-start">
             <input
@@ -855,10 +1046,11 @@ function renderPortfolio() {
             class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
           >
             ${ASSET_TYPES.map(
-              (t) => `<option value="${t.id}" ${pos.type === t.id ? "selected" : ""}>${esc(t.label)}</option>`
+              (t) => `<option value="${t.id}" ${pos.type === t.id ? "selected" : ""}>${esc(t.label)}</option>`,
             ).join("")}
           </select>
         </td>
+        <td class="p-3">${sectorCell}</td>
         <td class="p-3">
           <input
             type="number"
@@ -885,6 +1077,8 @@ function renderPortfolio() {
       </tr>`;
     })
     .join("");
+
+  renderPortfolioCharts(total, stockTotalValue, processedPositions);
 
   if (!metrics) return;
 
@@ -953,7 +1147,7 @@ function renderPortfolio() {
             <div class="col-span-2 sm:col-span-1 text-right font-semibold text-slate-200">
               ${b.score}/10
             </div>
-          </div>`
+          </div>`,
           )
           .join("")}
       </div>

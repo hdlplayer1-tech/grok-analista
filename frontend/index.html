@@ -181,6 +181,7 @@
               <tr class="border-b border-slate-700 text-slate-400 bg-slate-900/50 uppercase tracking-wider text-[10px]">
                 <th class="p-3">Ativo</th>
                 <th class="p-3">Tipo de Ativo</th>
+                <th class="p-3">Setor (GICS)</th>
                 <th class="p-3">N.º de Ações</th>
                 <th class="p-3">Peso</th>
                 <th class="p-3">TER (Comissão Anual)</th>
@@ -190,6 +191,29 @@
             <tbody id="portfolioTableBody" class="divide-y divide-slate-800"></tbody>
           </table>
         </div>
+      </div>
+
+      <!-- Gráfico Circular com 3 Separadores -->
+      <div id="portfolioChartsSection" class="card p-6 space-y-5 hidden shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Repartição Visual do Portefólio</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Alterna entre os separadores para ver pesos globais, ações individuais e setores GICS</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="chartTabAssets" onclick="setPortfolioChartTab('assets')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow">
+              Ativos no Portefólio
+            </button>
+            <button type="button" id="chartTabStocks" onclick="setPortfolioChartTab('stocks')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white">
+              Ações Individuais
+            </button>
+            <button type="button" id="chartTabGics" onclick="setPortfolioChartTab('gics')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white">
+              Setores GICS
+            </button>
+          </div>
+        </div>
+
+        <div id="portfolioChartContent" class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center"></div>
       </div>
 
       <!-- Aviso de TER em falta -->
