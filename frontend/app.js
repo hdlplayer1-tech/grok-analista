@@ -177,6 +177,15 @@ document.addEventListener("DOMContentLoaded", () => {
   renderPortfolio();
 });
 
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-gics-bubble-wrap]")) {
+    if (activeGicsSectorBubble !== null) {
+      activeGicsSectorBubble = null;
+      renderPortfolio();
+    }
+  }
+});
+
 let searchTimeout;
 function handleSearchInput(e) {
   clearTimeout(searchTimeout);
@@ -438,6 +447,7 @@ const PORTFOLIO_ANALYSTS = [
 let portfolio = JSON.parse(localStorage.getItem("aa_portfolio_all_v1") || "[]");
 let selectedPortfolioAnalyst = localStorage.getItem("aa_portfolio_analyst_all_v1") || "buffett";
 let selectedPortfolioChartTab = localStorage.getItem("aa_portfolio_chart_tab_v1") || "assets";
+let activeGicsSectorBubble = null;
 let pendingPortfolioAsset = null;
 let portfolioSearchTimeout = null;
 
@@ -652,6 +662,7 @@ function removePortfolioPosition(id) {
 
 function clearPortfolio() {
   portfolio = [];
+  activeGicsSectorBubble = null;
   savePortfolio();
   const feedback = document.getElementById("portfolioFeedback");
   if (feedback) feedback.classList.add("hidden");
@@ -666,7 +677,14 @@ function selectPortfolioAnalyst(analystId) {
 
 function setPortfolioChartTab(tabId) {
   selectedPortfolioChartTab = tabId;
+  activeGicsSectorBubble = null;
   localStorage.setItem("aa_portfolio_chart_tab_v1", tabId);
+  renderPortfolio();
+}
+
+function toggleGicsSectorBubble(sectorKey, event) {
+  if (event) event.stopPropagation();
+  activeGicsSectorBubble = activeGicsSectorBubble === sectorKey ? null : sectorKey;
   renderPortfolio();
 }
 
@@ -815,7 +833,7 @@ function computeUnifiedPortfolioMetrics() {
   };
 }
 
-function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage) {
+function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, options = {}) {
   const validSlices = slices
     .filter((s) => s.value > 0)
     .sort((a, b) => b.value - a.value);
@@ -837,6 +855,8 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage) {
   });
 
   const conicCss = gradientParts.map((g) => g.segment).join(", ");
+  const isGicsMode = Boolean(options.isGicsMode);
+  const sectorCompaniesMap = options.sectorCompaniesMap || {};
 
   return `
     <div class="md:col-span-5 flex flex-col items-center justify-center py-2">
@@ -847,21 +867,81 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage) {
         </div>
       </div>
     </div>
-    <div class="md:col-span-7 space-y-2 max-h-64 overflow-y-auto pr-1">
+    <div class="md:col-span-7 space-y-2 max-h-72 overflow-y-auto pr-1" ${isGicsMode ? 'data-gics-bubble-wrap="1"' : ""}>
       ${gradientParts
-        .map(
-          (item) => `
-        <div class="flex items-center justify-between text-xs bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
-            <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
-          </div>
-          <div class="flex items-center gap-3 shrink-0 ml-2">
-            <span class="text-slate-400">€${money(item.value)}</span>
-            <span class="font-bold text-white w-14 text-right">${item.pctVal.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</span>
-          </div>
-        </div>`,
-        )
+        .map((item) => {
+          const pctStr = `${item.pctVal.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+          if (!isGicsMode) {
+            return `
+              <div class="flex items-center justify-between text-xs bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
+                  <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
+                </div>
+                <div class="flex items-center gap-3 shrink-0 ml-2">
+                  <span class="text-slate-400">€${money(item.value)}</span>
+                  <span class="font-bold text-white w-14 text-right">${pctStr}</span>
+                </div>
+              </div>`;
+          }
+
+          const isOpen = activeGicsSectorBubble === item.label;
+          const companies = (sectorCompaniesMap[item.label] || []).sort((a, b) => b.value - a.value);
+
+          const bubbleHtml = isOpen
+            ? `
+              <div class="relative mt-2 ml-2 bg-slate-950 border border-blue-500/60 rounded-xl p-3.5 shadow-2xl text-xs">
+                <span class=" -top-2 left-5 w-3.5 h-3.5 bg-slate-950 border-l border-t border-blue-500/60 rotate-45 absolute"></span>
+                <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
+                  <span class="font-bold text-blue-300">Empresas em ${esc(item.label)}</span>
+                  <button
+                    type="button"
+                    onclick="toggleGicsSectorBubble('${esc(item.label)}', event)"
+                    class="text-[10px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700"
+                  >Fechar</button>
+                </div>
+                ${
+                  companies.length
+                    ? `<ul class="space-y-1.5">
+                        ${companies
+                          .map((c) => {
+                            const compPct = item.value > 0 ? (c.value / item.value) * 100 : 0;
+                            return `<li class="flex items-center justify-between gap-2 text-slate-200">
+                              <span class="truncate"><strong class="text-white">${esc(c.name)}</strong> <span class="text-slate-400">(${esc(c.ticker)})</span></span>
+                              <span class="shrink-0 text-slate-300 font-semibold">€${money(c.value)} <span class="text-slate-400">(${compPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)</span></span>
+                            </li>`;
+                          })
+                          .join("")}
+                      </ul>`
+                    : `<p class="text-slate-400">Sem empresas neste setor.</p>`
+                }
+              </div>`
+            : "";
+
+          return `
+            <div class="space-y-1">
+              <button
+                type="button"
+                onclick="toggleGicsSectorBubble('${esc(item.label)}', event)"
+                class="w-full text-left flex items-center justify-between text-xs rounded-lg px-3 py-2 transition border ${
+                  isOpen
+                    ? "bg-slate-800/90 border-blue-500/70"
+                    : "bg-slate-900/70 border-slate-800 hover:border-slate-600"
+                }"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
+                  <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
+                  <span class="text-[10px] text-slate-400 shrink-0">(${companies.length})</span>
+                </div>
+                <div class="flex items-center gap-3 shrink-0 ml-2">
+                  <span class="text-slate-400">€${money(item.value)}</span>
+                  <span class="font-bold text-white w-14 text-right">${pctStr}</span>
+                </div>
+              </button>
+              ${bubbleHtml}
+            </div>`;
+        })
         .join("")}
     </div>
   `;
@@ -926,9 +1006,12 @@ function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
 
   if (selectedPortfolioChartTab === "gics") {
     const sectorTotals = {};
+    const sectorCompaniesMap = {};
     for (const s of individualStocks) {
       const key = s.gicsSector || "Sem setor GICS selecionado";
       sectorTotals[key] = (sectorTotals[key] || 0) + s.value;
+      if (!sectorCompaniesMap[key]) sectorCompaniesMap[key] = [];
+      sectorCompaniesMap[key].push({ name: s.name, ticker: s.ticker, value: s.value });
     }
     const slices = Object.entries(sectorTotals)
       .map(([label, value]) => ({ label, value }))
@@ -939,6 +1022,7 @@ function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
       `${money(stockTotalValue)} €`,
       "Base: Ações Individuais",
       "Não existem posições classificadas como «Ação individual» com valor positivo.",
+      { isGicsMode: true, sectorCompaniesMap },
     );
   }
 }
