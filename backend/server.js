@@ -51,9 +51,9 @@ function cached(key, ttl, fn) {
   return promise;
 }
 
-async function fetchJson(url) {
+async function fetchJson(url, extraHeaders) {
   const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/json" },
+    headers: { "User-Agent": UA, Accept: "application/json", ...(extraHeaders || {}) },
     signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -104,6 +104,76 @@ function lastPoint(series) {
 }
 
 async function loadFundamentals(symbol) {
+  const fromSeries = await loadFundamentalsSeries(symbol).catch(() => null);
+  if (fromSeries && (fromSeries.eps != null || fromSeries.peReported != null)) return fromSeries;
+  try {
+    const fromCrumb = await loadFundamentalsCrumb(symbol);
+    return { ...fromCrumb, ter: fromSeries?.ter ?? null };
+  } catch (error) {
+    console.error(`[pe] ${symbol}`, error instanceof Error ? error.message : error);
+    return fromSeries ?? { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+  }
+}
+
+let crumbBox = { exp: 0, crumb: "", cookie: "" };
+
+async function yahooSession(force) {
+  if (!force && crumbBox.exp > Date.now() && crumbBox.crumb && crumbBox.cookie) return crumbBox;
+  const boot = await fetch("https://fc.yahoo.com", {
+    headers: { "User-Agent": UA },
+    redirect: "manual",
+    signal: AbortSignal.timeout(12_000),
+  });
+  const parts = typeof boot.headers.getSetCookie === "function" ? boot.headers.getSetCookie() : [];
+  const cookie = parts
+    .map((part) => part.split(";")[0])
+    .filter((part) => part.startsWith("A3="))
+    .join("; ");
+  if (!cookie) throw new Error("sem cookie Yahoo");
+  const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
+    headers: { "User-Agent": UA, Cookie: cookie, Accept: "text/plain" },
+    signal: AbortSignal.timeout(12_000),
+  });
+  const crumb = (await crumbRes.text()).trim();
+  if (!crumbRes.ok || !crumb || crumb.includes("<")) throw new Error("sem crumb Yahoo");
+  crumbBox = { exp: Date.now() + 30 * 60 * 1000, crumb, cookie };
+  return crumbBox;
+}
+
+function statRaw(node) {
+  if (typeof node === "number" && Number.isFinite(node)) return node;
+  if (node && typeof node.raw === "number" && Number.isFinite(node.raw)) return node.raw;
+  return null;
+}
+
+async function loadFundamentalsCrumb(symbol, retry = true) {
+  const session = await yahooSession(!retry);
+  const url =
+    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
+    `?modules=defaultKeyStatistics,summaryDetail&crumb=${encodeURIComponent(session.crumb)}`;
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/json", Cookie: session.cookie },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (res.status === 401 && retry) {
+    crumbBox.exp = 0;
+    return loadFundamentalsCrumb(symbol, false);
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  const result = json.quoteSummary?.result?.[0] ?? {};
+  const stats = result.defaultKeyStatistics ?? {};
+  const detail = result.summaryDetail ?? {};
+  return {
+    eps: statRaw(stats.trailingEps),
+    epsAsOf: null,
+    peReported: statRaw(detail.trailingPE) ?? statRaw(stats.trailingPE),
+    peAsOf: null,
+    ter: null,
+  };
+}
+
+async function loadFundamentalsSeries(symbol) {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 800 * 24 * 3600;
   const url =
