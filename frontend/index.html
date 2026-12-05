@@ -10,15 +10,15 @@
         extend: {
           colors: {
             slate: {
-              950: "#140406",
-              900: "#2a0c12",
-              800: "#3f1219",
-              700: "#6b2430",
-              600: "#8f303c",
-              500: "#b85a66",
-              400: "#e4b4ba",
-              300: "#f0cfd2",
-              200: "#f7e4e6",
+              950: "#050505",
+              900: "#0c0c0c",
+              800: "#1a0c0f",
+              700: "#3a1519",
+              600: "#5c242b",
+              500: "#a1a1aa",
+              400: "#d4d4d8",
+              300: "#e4e4e7",
+              200: "#f4f4f5",
             },
             blue: {
               950: "#3f0a10",
@@ -37,22 +37,25 @@
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { background-color: #140406; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
-    .card { background-color: #2a0c12; border: 1px solid #6b2430; border-radius: 0.75rem; }
+    body { background-color: #050505; color: #f4f4f5; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background-color: #14080a; border: 1px solid #3a1519; border-radius: 0.75rem; }
     .badge-pass { background-color: #064e3b; color: #34d399; }
     .badge-fail { background-color: #7f1d1d; color: #f87171; }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
-    [class*="bg-slate-9"], [class*="bg-slate-8"] { background-color: #2a0c12 !important; }
-    [class*="bg-slate-950"] { background-color: #140406 !important; }
-    [class*="border-slate-"] { border-color: #7f1d1d !important; }
-    [class*="divide-slate"] > :not([hidden]) ~ :not([hidden]) { border-color: #7f1d1d !important; }
-    [class*="text-slate-2"], [class*="text-slate-3"] { color: #fecaca !important; }
-    [class*="text-slate-4"], [class*="text-slate-5"], [class*="text-slate-6"] { color: #fca5a5 !important; }
+    [class*="bg-slate-9"] { background-color: #0a0a0a !important; }
+    [class*="bg-slate-950"] { background-color: #050505 !important; }
+    [class*="bg-slate-8"] { background-color: #1c0b0e !important; }
+    [class*="border-slate-"] { border-color: #3a1519 !important; }
+    [class*="divide-slate"] > :not([hidden]) ~ :not([hidden]) { border-color: #2a1216 !important; }
   </style>
 </head>
 <body class="min-h-screen p-4 sm:p-6">
   <div class="max-w-7xl mx-auto space-y-6">
+    <a id="downloadZip" href="alentejano-analista.zip" download="alentejano-analista.zip" class="block text-center text-white font-black text-base rounded-xl px-4 py-4 shadow-xl" style="background:#9b1b1b">Descarregar a pasta ZIP</a>
+    <script>
+      document.getElementById("downloadZip").href = location.pathname.replace(/\/?$/, "/") + "alentejano-analista.zip";
+    </script>
     
     <!-- Cabeçalho -->
     <header class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl">

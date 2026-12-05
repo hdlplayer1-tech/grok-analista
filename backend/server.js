@@ -303,7 +303,7 @@ async function rateToEur(currency) {
 
 async function getQuote(symbol) {
   const [chart, fund] = await Promise.all([
-    cached(`chart:${symbol}`, CHART_TTL, () => loadChart(symbol, "5y")),
+    cached(`chart:${symbol}`, CHART_TTL, () => loadChart(symbol, "10y")),
     cached(`fund:${symbol}`, FUND_TTL, () => loadFundamentals(symbol)).catch(() => ({
       eps: null,
       epsAsOf: null,
