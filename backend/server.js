@@ -106,13 +106,40 @@ function lastPoint(series) {
 async function loadFundamentals(symbol) {
   const fromSeries = await loadFundamentalsSeries(symbol).catch(() => null);
   if (fromSeries && (fromSeries.eps != null || fromSeries.peReported != null)) return fromSeries;
-  try {
-    const fromCrumb = await loadFundamentalsCrumb(symbol);
-    return { ...fromCrumb, ter: fromSeries?.ter ?? null };
-  } catch (error) {
-    console.error(`[pe] ${symbol}`, error instanceof Error ? error.message : error);
-    return fromSeries ?? { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+  const failures = [];
+  for (const load of [loadFundamentalsPage, loadFundamentalsCrumb]) {
+    try {
+      const fund = await load(symbol);
+      if (fund && (fund.eps != null || fund.peReported != null)) {
+        return { ...fund, ter: fromSeries?.ter ?? fund.ter ?? null };
+      }
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
   }
+  if (failures.length) console.error(`[pe] ${symbol}`, failures.join(" | "));
+  return fromSeries ?? { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+}
+
+function labeledNumber(html, label) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = html.match(new RegExp(`${escaped}[\\s\\S]{0,700}?data-value="(-?[0-9]+(?:[.][0-9]+)?)"`));
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : null;
+}
+
+async function loadFundamentalsPage(symbol) {
+  const res = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/`, {
+    headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  const eps = labeledNumber(html, "EPS (TTM)");
+  const peReported = labeledNumber(html, "PE Ratio (TTM)");
+  if (eps == null && peReported == null) throw new Error("sem P/E na página");
+  return { eps, epsAsOf: null, peReported, peAsOf: null, ter: null };
 }
 
 let crumbBox = { exp: 0, crumb: "", cookie: "" };
@@ -125,10 +152,15 @@ async function yahooSession(force) {
     signal: AbortSignal.timeout(12_000),
   });
   const parts = typeof boot.headers.getSetCookie === "function" ? boot.headers.getSetCookie() : [];
-  const cookie = parts
+  let cookie = parts
     .map((part) => part.split(";")[0])
     .filter((part) => part.startsWith("A3="))
     .join("; ");
+  if (!cookie) {
+    const raw = boot.headers.get("set-cookie") || "";
+    const match = raw.match(/A3=[^;,\s]+/);
+    cookie = match ? match[0] : "";
+  }
   if (!cookie) throw new Error("sem cookie Yahoo");
   const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
     headers: { "User-Agent": UA, Cookie: cookie, Accept: "text/plain" },
