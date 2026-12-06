@@ -107,7 +107,7 @@ async function loadFundamentals(symbol) {
   const fromSeries = await loadFundamentalsSeries(symbol).catch(() => null);
   if (fromSeries && (fromSeries.eps != null || fromSeries.peReported != null)) return fromSeries;
   const failures = [];
-  for (const load of [loadFundamentalsPage, loadFundamentalsCrumb]) {
+  for (const load of [loadFundamentalsCrumb, loadFundamentalsPage]) {
     try {
       const fund = await load(symbol);
       if (fund && (fund.eps != null || fund.peReported != null)) {
@@ -181,28 +181,23 @@ function statRaw(node) {
 async function loadFundamentalsCrumb(symbol, retry = true) {
   const session = await yahooSession(!retry);
   const url =
-    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
-    `?modules=defaultKeyStatistics,summaryDetail&crumb=${encodeURIComponent(session.crumb)}`;
+    `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbol)}` +
+    `&crumb=${encodeURIComponent(session.crumb)}`;
   const res = await fetch(url, {
     headers: { "User-Agent": UA, Accept: "application/json", Cookie: session.cookie },
     signal: AbortSignal.timeout(12_000),
   });
-  if (res.status === 401 && retry) {
-    crumbBox.exp = 0;
+  if ((res.status === 401 || res.status === 403) && retry) {
+    crumbBox = { exp: 0, crumb: "", cookie: "" };
     return loadFundamentalsCrumb(symbol, false);
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
-  const result = json.quoteSummary?.result?.[0] ?? {};
-  const stats = result.defaultKeyStatistics ?? {};
-  const detail = result.summaryDetail ?? {};
-  return {
-    eps: statRaw(stats.trailingEps),
-    epsAsOf: null,
-    peReported: statRaw(detail.trailingPE) ?? statRaw(stats.trailingPE),
-    peAsOf: null,
-    ter: null,
-  };
+  const row = json.quoteResponse?.result?.[0] ?? {};
+  const eps = statRaw(row.epsTrailingTwelveMonths);
+  const peReported = statRaw(row.trailingPE);
+  if (eps == null && peReported == null) throw new Error("sem P/E na cotação");
+  return { eps, epsAsOf: null, peReported, peAsOf: null, ter: null };
 }
 
 async function loadFundamentalsSeries(symbol) {
