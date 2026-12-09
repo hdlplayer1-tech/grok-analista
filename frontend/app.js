@@ -697,13 +697,6 @@ function computeUnifiedPortfolioMetrics() {
         price,
         gicsSector,
         pe,
-        peLive: Boolean(q && q.peLive),
-        peMethod: q ? q.peMethod : null,
-        eps: q ? q.eps : null,
-        epsAsOf: q ? q.epsAsOf : null,
-        peAsOf: q ? q.peAsOf : null,
-        origPrice: q ? q.origPrice : null,
-        origCurrency: q ? q.origCurrency : "",
         value,
       };
     })
@@ -726,8 +719,7 @@ function computeUnifiedPortfolioMetrics() {
   let peWeightTotal = 0;
 
   for (const p of processedPositions) {
-    const w = total > 0 ? p.value / total : 0;
-    const wPct = w * 100;
+    const wPct = total > 0 ? (p.value / total) * 100 : 0;
     if (p.type === "etf_broad") broadWeight += wPct;
     else if (p.type === "etf_bond" || p.type === "cash") bondWeight += wPct;
     else if (p.type === "crypto") specValue += p.value;
@@ -1114,7 +1106,6 @@ function renderPortfolio() {
         <td class="p-3 font-bold text-white">
           ${weightPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
         </td>
-        <td class="p-3">${peHtml(pos)}</td>
         <td class="p-3 text-right">
           <button
             type="button"
