@@ -24,18 +24,18 @@ const GICS_SECTORS = [
 ];
 
 const CHART_COLORS = [
-  "#3b82f6",
-  "#10b981",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#06b6d4",
-  "#f97316",
-  "#84cc16",
-  "#14b8a6",
-  "#a855f7",
-  "#ef4444",
-  "#64748b",
+  "#dc2626",
+  "#991b1b",
+  "#f43f5e",
+  "#e11d48",
+  "#7f1d1d",
+  "#fb7185",
+  "#ea580c",
+  "#d97706",
+  "#be123c",
+  "#9f1239",
+  "#b91c1c",
+  "#52525b",
 ];
 
 let quotes = {};
@@ -104,7 +104,7 @@ function evaluateSignal(stock, prof) {
 }
 
 function peHtml(stock) {
-  if (stock.pe == null) return `<span class="text-slate-500">N/A</span>`;
+  if (stock.pe == null) return `<span class="text-zinc-500">N/A</span>`;
   let note = "publicado";
   let title = "Último P/E publicado";
   if (stock.peLive && stock.peMethod === "eps" && stock.eps != null) {
@@ -114,7 +114,7 @@ function peHtml(stock) {
     note = "ao vivo";
     title = `P/E publicado${stock.peAsOf ? " em " + stock.peAsOf : ""} ajustado ao preço atual`;
   }
-  return `<div title="${title}"><div class="font-semibold text-white">${money(stock.pe)}</div><div class="text-[10px] text-emerald-400">${note}</div></div>`;
+  return `<div title="${title}"><div class="font-semibold text-white">${money(stock.pe)}</div><div class="text-[10px] text-rose-400">${note}</div></div>`;
 }
 
 function spark(points) {
@@ -132,7 +132,7 @@ function spark(points) {
     })
     .join(" ");
   const up = points[points.length - 1] >= points[0];
-  return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="${up ? "#4ade80" : "#f87171"}" stroke-width="2" points="${d}"/></svg>`;
+  return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="${up ? "#4ade80" : "#ef4444"}" stroke-width="2" points="${d}"/></svg>`;
 }
 
 function screenerTickers() {
@@ -206,7 +206,7 @@ function handleSearchInput(e) {
       .filter((item) => /^[A-Z0-9.^=-]{1,24}$/i.test(item.symbol))
       .map(
         (item) =>
-          `<button type="button" onclick="selectStock('${esc(item.symbol)}')" class="w-full text-left p-3 hover:bg-slate-800 cursor-pointer flex justify-between border-b border-slate-800"><div><span class="font-bold text-white text-sm">${esc(item.symbol)}</span><span class="text-xs text-slate-400 block">${esc(item.name)}</span></div><span class="text-[10px] bg-blue-900 text-blue-300 px-2 py-1 rounded">${esc(item.exch)}</span></button>`,
+          `<button type="button" onclick="selectStock('${esc(item.symbol)}')" class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between border-b border-zinc-800"><div><span class="font-bold text-white text-sm">${esc(item.symbol)}</span><span class="text-xs text-zinc-400 block">${esc(item.name)}</span></div><span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span></button>`,
       )
       .join("");
     dropdown.classList.remove("hidden");
@@ -228,22 +228,25 @@ function switchTab(tabName) {
   const c = document.getElementById("tabBtnPortfolio");
   const modelsBar = document.getElementById("globalModelsBar");
 
-  a.className = "px-4 py-2 rounded-lg font-bold text-sm transition text-slate-400 hover:text-white";
-  b.className = "px-4 py-2 rounded-lg font-bold text-sm transition text-slate-400 hover:text-white";
-  c.className = "px-4 py-2 rounded-lg font-bold text-sm transition text-slate-400 hover:text-white";
+  const inactiveTabClass = "px-4 py-2 rounded-lg font-bold text-sm transition text-zinc-400 hover:text-white hover:bg-zinc-900";
+  const activeTabClass = "px-4 py-2 rounded-lg font-bold text-sm transition bg-red-800 text-white border border-red-600/70 shadow-lg shadow-red-950/60";
+
+  a.className = inactiveTabClass;
+  b.className = inactiveTabClass;
+  c.className = inactiveTabClass;
 
   if (tabName === "screener") {
     document.getElementById("tabScreener").classList.add("active");
-    a.className = "px-4 py-2 rounded-lg font-bold text-sm transition bg-blue-600 text-white shadow";
+    a.className = activeTabClass;
     if (modelsBar) modelsBar.classList.remove("hidden");
   } else if (tabName === "watchlist") {
     document.getElementById("tabWatchlist").classList.add("active");
-    b.className = "px-4 py-2 rounded-lg font-bold text-sm transition bg-blue-600 text-white shadow";
+    b.className = activeTabClass;
     if (modelsBar) modelsBar.classList.remove("hidden");
     renderWatchlistTable();
   } else if (tabName === "portfolio") {
     document.getElementById("tabPortfolio").classList.add("active");
-    c.className = "px-4 py-2 rounded-lg font-bold text-sm transition bg-blue-600 text-white shadow";
+    c.className = activeTabClass;
     if (modelsBar) modelsBar.classList.add("hidden");
     renderPortfolio();
   }
@@ -256,8 +259,8 @@ function setGlobalProfile(next) {
     if (!btn) return;
     btn.className =
       p === next
-        ? "p-3 rounded-lg border text-center font-bold transition border-blue-500 bg-blue-900/40 text-blue-400 text-xs"
-        : "p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs";
+        ? "p-3 rounded-lg border text-center font-bold transition border-red-500 bg-red-950/70 text-rose-300 text-xs shadow"
+        : "p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80";
   });
   const badgeScr = document.getElementById("activeProfileBadgeScreener");
   const badgeWatch = document.getElementById("activeProfileBadgeWatchlist");
@@ -286,7 +289,7 @@ function toggleWatchlist(ticker) {
 function signalCell(stock) {
   const used = overrides[stock.ticker] || profile;
   const signal = evaluateSignal(stock, used);
-  return `<div class="space-y-1"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${signal.pass ? "badge-pass" : "badge-fail"}" title="${signal.detail}">${signal.text}</span><div class="text-[10px] text-slate-400 max-w-[220px]">${signal.detail}</div><select onchange="changeStockAnalyst('${stock.ticker}', this.value)" class="bg-slate-900 border border-slate-700 text-[10px] text-slate-300 rounded px-1 py-0.5">${PROFILES.map((p) => `<option value="${p}" ${used === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>`;
+  return `<div class="space-y-1"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${signal.pass ? "badge-pass" : "badge-fail"}" title="${signal.detail}">${signal.text}</span><div class="text-[10px] text-zinc-400 max-w-[220px]">${signal.detail}</div><select onchange="changeStockAnalyst('${stock.ticker}', this.value)" class="bg-black border border-zinc-700 text-[10px] text-zinc-200 rounded px-1 py-0.5 focus:outline-none focus:border-red-600">${PROFILES.map((p) => `<option value="${p}" ${used === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>`;
 }
 
 function renderScreenerTable() {
@@ -294,15 +297,15 @@ function renderScreenerTable() {
   tbody.innerHTML = screenerTickers()
     .map((ticker) => {
       const stock = quotes[ticker];
-      if (!stock) return `<tr><td class="p-3 text-slate-500" colspan="10">${ticker} · a carregar</td></tr>`;
+      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="10">${ticker} · a carregar</td></tr>`;
       const starred = watchlist.includes(ticker);
-      return `<tr class="hover:bg-slate-800/50">
-        <td class="p-3 text-center"><button onclick="toggleWatchlist('${ticker}')" class="text-lg ${starred ? "text-yellow-400" : "text-slate-600"}">★</button></td>
-        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-slate-400">${stock.name}</span></td>
-        <td class="p-3 text-xs">${stock.market}</td>
-        <td class="p-3 text-xs text-blue-300">${stock.sector}</td>
+      return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
+        <td class="p-3 text-center"><button onclick="toggleWatchlist('${ticker}')" class="text-lg ${starred ? "text-amber-400" : "text-zinc-600 hover:text-amber-300"}">★</button></td>
+        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-zinc-400">${stock.name}</span></td>
+        <td class="p-3 text-xs text-zinc-300">${stock.market}</td>
+        <td class="p-3 text-xs text-rose-400">${stock.sector}</td>
         <td class="p-3 font-semibold text-emerald-400">€${money(stock.price)}</td>
-        <td class="p-3 text-xs text-slate-400">${money(stock.origPrice)} ${stock.origCurrency}</td>
+        <td class="p-3 text-xs text-zinc-400">${money(stock.origPrice)} ${stock.origCurrency}</td>
         <td class="p-3 font-bold ${tone(stock.ret1D)}">${pct(stock.ret1D)}</td>
         <td class="p-3">${peHtml(stock)}</td>
         <td class="p-3">${spark(stock.spark)}</td>
@@ -328,10 +331,10 @@ function renderWatchlistTable() {
   tbody.innerHTML = watchlist
     .map((ticker) => {
       const stock = quotes[ticker];
-      if (!stock) return `<tr><td class="p-3 text-slate-500" colspan="12">${ticker} · a carregar</td></tr>`;
-      return `<tr>
-        <td class="p-3"><button onclick="toggleWatchlist('${ticker}')" class="text-yellow-400">★</button></td>
-        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-slate-400">${stock.name}</span></td>
+      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="12">${ticker} · a carregar</td></tr>`;
+      return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
+        <td class="p-3"><button onclick="toggleWatchlist('${ticker}')" class="text-amber-400">★</button></td>
+        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-zinc-400">${stock.name}</span></td>
         <td class="p-3 text-emerald-400">€${money(stock.price)}</td>
         <td class="p-3">${peHtml(stock)}</td>
         <td class="p-3 text-xs ${tone(stock.ret1D)}">${pct(stock.ret1D)}</td>
@@ -348,7 +351,7 @@ function renderWatchlistTable() {
 }
 
 function injectFooter() {
-  const html = `<div class="card p-4"><h3 class="text-xs font-bold text-slate-300 uppercase mb-3">Modelos</h3><div class="flex flex-wrap gap-2 mb-3">${PROFILES.map((p) => `<button onclick="selectFooter('${p}')" class="px-3 py-2 rounded-lg text-xs font-bold border ${footer === p ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}">${p}</button>`).join("")}</div><p id="footerCopy" class="text-xs text-slate-300">${COPY[footer]}</p></div>`;
+  const html = `<div class="card p-4"><h3 class="text-xs font-bold text-rose-300/90 uppercase mb-3">Modelos</h3><div class="flex flex-wrap gap-2 mb-3">${PROFILES.map((p) => `<button onclick="selectFooter('${p}')" class="px-3 py-2 rounded-lg text-xs font-bold border transition ${footer === p ? "bg-red-800 border-red-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-red-900"}">${p}</button>`).join("")}</div><p id="footerCopy" class="text-xs text-zinc-300">${COPY[footer]}</p></div>`;
   document.querySelectorAll(".analyst-footer-bar").forEach((el) => el.remove());
   for (const id of ["tabScreener", "tabWatchlist"]) {
     const div = document.createElement("div");
@@ -498,12 +501,12 @@ function handlePortfolioSearchInput(e) {
               name: item.name,
               exch: item.exch || "",
               type: item.type || "",
-            }).replace(/'/g, "&#39;")})' class="w-full text-left p-3 hover:bg-slate-800 cursor-pointer flex justify-between items-center border-b border-slate-800">
+            }).replace(/'/g, "&#39;")})' class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between items-center border-b border-zinc-800">
               <div>
                 <span class="font-bold text-white text-sm">${esc(item.symbol)}</span>
-                <span class="text-xs text-slate-400 block">${esc(item.name)}</span>
+                <span class="text-xs text-zinc-400 block">${esc(item.name)}</span>
               </div>
-              <span class="text-[10px] bg-blue-900 text-blue-300 px-2 py-1 rounded">${esc(item.exch)}</span>
+              <span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span>
             </button>`,
         )
         .join("");
@@ -597,7 +600,7 @@ async function addPortfolioPosition() {
   document.getElementById("portfolioSearchDropdown").classList.add("hidden");
 
   feedback.textContent = `Adicionado/Atualizado: ${finalName}.`;
-  feedback.className = "text-sm text-slate-300";
+  feedback.className = "text-sm text-zinc-300";
 
   if (!quotes[candidate.symbol.toUpperCase()]) {
     refresh([candidate.symbol.toUpperCase()]);
@@ -695,9 +698,9 @@ function scoreColorClass(score) {
 }
 
 function barColorClass(score) {
-  if (score >= 7) return "bg-emerald-400";
-  if (score >= 5) return "bg-amber-400";
-  return "bg-red-400";
+  if (score >= 7) return "bg-emerald-500";
+  if (score >= 5) return "bg-amber-500";
+  return "bg-red-600";
 }
 
 function scoreLabelPt(score) {
@@ -839,7 +842,7 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
     .sort((a, b) => b.value - a.value);
 
   if (!validSlices.length) {
-    return `<div class="md:col-span-12 py-10 text-center text-xs text-slate-400">${esc(emptyMessage)}</div>`;
+    return `<div class="md:col-span-12 py-10 text-center text-xs text-zinc-400">${esc(emptyMessage)}</div>`;
   }
 
   const sum = validSlices.reduce((acc, s) => acc + s.value, 0);
@@ -861,9 +864,9 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
   return `
     <div class="md:col-span-5 flex flex-col items-center justify-center py-2">
       <div class="relative w-52 h-52 rounded-full shadow-inner flex items-center justify-center" style="background: conic-gradient(${conicCss});">
-        <div class="w-32 h-32 rounded-full bg-slate-900 border border-slate-700 flex flex-col items-center justify-center text-center px-2">
+        <div class="w-32 h-32 rounded-full bg-zinc-950 border border-red-900/60 flex flex-col items-center justify-center text-center px-2">
           <span class="text-sm font-extrabold text-white">${esc(centerTitle)}</span>
-          <span class="text-[10px] text-slate-400 mt-0.5">${esc(centerSubtitle)}</span>
+          <span class="text-[10px] text-zinc-400 mt-0.5">${esc(centerSubtitle)}</span>
         </div>
       </div>
     </div>
@@ -873,13 +876,13 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
           const pctStr = `${item.pctVal.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
           if (!isGicsMode) {
             return `
-              <div class="flex items-center justify-between text-xs bg-slate-900/70 border border-slate-800 rounded-lg px-3 py-2">
+              <div class="flex items-center justify-between text-xs bg-zinc-950/80 border border-zinc-800 rounded-lg px-3 py-2">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
-                  <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
+                  <span class="font-semibold text-zinc-200 truncate">${esc(item.label)}</span>
                 </div>
                 <div class="flex items-center gap-3 shrink-0 ml-2">
-                  <span class="text-slate-400">€${money(item.value)}</span>
+                  <span class="text-zinc-400">€${money(item.value)}</span>
                   <span class="font-bold text-white w-14 text-right">${pctStr}</span>
                 </div>
               </div>`;
@@ -890,14 +893,14 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
 
           const bubbleHtml = isOpen
             ? `
-              <div class="relative mt-2 ml-2 bg-slate-950 border border-blue-500/60 rounded-xl p-3.5 shadow-2xl text-xs">
-                <span class=" -top-2 left-5 w-3.5 h-3.5 bg-slate-950 border-l border-t border-blue-500/60 rotate-45 absolute"></span>
-                <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
-                  <span class="font-bold text-blue-300">Empresas em ${esc(item.label)}</span>
+              <div class="relative mt-2 ml-2 bg-black border border-red-700/80 rounded-xl p-3.5 shadow-2xl shadow-red-950/50 text-xs">
+                <span class="-top-2 left-5 w-3.5 h-3.5 bg-black border-l border-t border-red-700/80 rotate-45 absolute"></span>
+                <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-800">
+                  <span class="font-bold text-rose-300">Empresas em ${esc(item.label)}</span>
                   <button
                     type="button"
                     onclick="toggleGicsSectorBubble('${esc(item.label)}', event)"
-                    class="text-[10px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700"
+                    class="text-[10px] text-zinc-400 hover:text-white px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700"
                   >Fechar</button>
                 </div>
                 ${
@@ -906,14 +909,14 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
                         ${companies
                           .map((c) => {
                             const compPct = item.value > 0 ? (c.value / item.value) * 100 : 0;
-                            return `<li class="flex items-center justify-between gap-2 text-slate-200">
-                              <span class="truncate"><strong class="text-white">${esc(c.name)}</strong> <span class="text-slate-400">(${esc(c.ticker)})</span></span>
-                              <span class="shrink-0 text-slate-300 font-semibold">€${money(c.value)} <span class="text-slate-400">(${compPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)</span></span>
+                            return `<li class="flex items-center justify-between gap-2 text-zinc-200">
+                              <span class="truncate"><strong class="text-white">${esc(c.name)}</strong> <span class="text-zinc-400">(${esc(c.ticker)})</span></span>
+                              <span class="shrink-0 text-zinc-300 font-semibold">€${money(c.value)} <span class="text-zinc-400">(${compPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)</span></span>
                             </li>`;
                           })
                           .join("")}
                       </ul>`
-                    : `<p class="text-slate-400">Sem empresas neste setor.</p>`
+                    : `<p class="text-zinc-400">Sem empresas neste setor.</p>`
                 }
               </div>`
             : "";
@@ -925,17 +928,17 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
                 onclick="toggleGicsSectorBubble('${esc(item.label)}', event)"
                 class="w-full text-left flex items-center justify-between text-xs rounded-lg px-3 py-2 transition border ${
                   isOpen
-                    ? "bg-slate-800/90 border-blue-500/70"
-                    : "bg-slate-900/70 border-slate-800 hover:border-slate-600"
+                    ? "bg-red-950/50 border-red-600/80"
+                    : "bg-zinc-950/80 border-zinc-800 hover:border-red-900/70"
                 }"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.color};"></span>
-                  <span class="font-semibold text-slate-200 truncate">${esc(item.label)}</span>
-                  <span class="text-[10px] text-slate-400 shrink-0">(${companies.length})</span>
+                  <span class="font-semibold text-zinc-200 truncate">${esc(item.label)}</span>
+                  <span class="text-[10px] text-zinc-400 shrink-0">(${companies.length})</span>
                 </div>
                 <div class="flex items-center gap-3 shrink-0 ml-2">
-                  <span class="text-slate-400">€${money(item.value)}</span>
+                  <span class="text-zinc-400">€${money(item.value)}</span>
                   <span class="font-bold text-white w-14 text-right">${pctStr}</span>
                 </div>
               </button>
@@ -968,8 +971,8 @@ function renderPortfolioCharts(total, stockTotalValue, processedPositions) {
     if (!btn) continue;
     btn.className =
       selectedPortfolioChartTab === t
-        ? "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow"
-        : "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white";
+        ? "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-red-800 text-white border border-red-600/70 shadow"
+        : "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:border-red-900";
   }
 
   if (selectedPortfolioChartTab === "assets") {
@@ -1122,14 +1125,14 @@ function renderPortfolio() {
         pos.type === "stock"
           ? `<select
               onchange="updatePositionSector('${posIdEsc}', this.value)"
-              class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+              class="bg-black border border-zinc-700 rounded-lg px-2.5 py-2 text-xs text-zinc-200 focus:outline-none focus:border-red-600"
             >
               <option value="" ${!pos.gicsSector ? "selected" : ""}>Selecionar setor GICS...</option>
               ${GICS_SECTORS.map(
                 (sec) => `<option value="${esc(sec)}" ${pos.gicsSector === sec ? "selected" : ""}>${esc(sec)}</option>`,
               ).join("")}
             </select>`
-          : `<span class="text-slate-500">—</span>`;
+          : `<span class="text-zinc-500">—</span>`;
 
       const terCell = typeMeta.isEtf
         ? `<div class="inline-flex flex-col items-start">
@@ -1138,21 +1141,21 @@ function renderPortfolio() {
               value="${pos.ter != null ? esc(String(pos.ter).replace(".", ",")) : ""}"
               placeholder="n/d"
               onchange="updatePositionTer('${posIdEsc}', this.value)"
-              class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs focus:outline-none focus:border-blue-500"
+              class="w-20 bg-black border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs focus:outline-none focus:border-red-600"
             >
-            <span class="text-[10px] text-slate-500 mt-0.5">%</span>
+            <span class="text-[10px] text-zinc-500 mt-0.5">%</span>
           </div>`
-        : `<span class="text-slate-500">—</span>`;
+        : `<span class="text-zinc-500">—</span>`;
 
-      return `<tr class="hover:bg-slate-800/40">
+      return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
         <td class="p-3">
           <div class="font-bold text-white leading-snug">${esc(pos.name)}</div>
-          <div class="text-xs text-slate-400 mt-0.5">${esc(pos.ticker)} · Preço: <span class="text-emerald-400">€${money(pos.price)}</span></div>
+          <div class="text-xs text-zinc-400 mt-0.5">${esc(pos.ticker)} · Preço: <span class="text-emerald-400">€${money(pos.price)}</span></div>
         </td>
         <td class="p-3">
           <select
             onchange="updatePositionType('${posIdEsc}', this.value)"
-            class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+            class="bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-red-600"
           >
             ${ASSET_TYPES.map(
               (t) => `<option value="${t.id}" ${pos.type === t.id ? "selected" : ""}>${esc(t.label)}</option>`,
@@ -1167,9 +1170,9 @@ function renderPortfolio() {
             min="0"
             value="${pos.shares}"
             onchange="updatePositionShares('${posIdEsc}', this.value)"
-            class="w-28 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+            class="w-28 bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-600"
           >
-          <div class="text-[10px] text-slate-400 mt-1">= €${money(pos.value)}</div>
+          <div class="text-[10px] text-zinc-400 mt-1">= €${money(pos.value)}</div>
         </td>
         <td class="p-3 font-bold text-white">
           ${weightPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
@@ -1180,7 +1183,7 @@ function renderPortfolio() {
             type="button"
             onclick="removePortfolioPosition('${posIdEsc}')"
             title="Remover posição"
-            class="text-slate-500 hover:text-red-400 px-2 py-1 text-sm transition"
+            class="text-zinc-500 hover:text-red-400 px-2 py-1 text-sm transition"
           >✕</button>
         </td>
       </tr>`;
@@ -1203,16 +1206,16 @@ function renderPortfolio() {
       onclick="selectPortfolioAnalyst('${analyst.id}')"
       class="p-4 rounded-xl border text-center transition flex flex-col items-center justify-center min-h-[110px] ${
         isSelected
-          ? "border-blue-500 bg-blue-950/50 shadow-lg"
-          : "border-slate-700 bg-slate-900/60 hover:border-slate-500"
+          ? "border-red-500 bg-red-950/60 shadow-lg shadow-red-950/50"
+          : "border-zinc-800 bg-zinc-950/80 hover:border-red-900/70"
       }"
     >
-      <div class="text-xs font-bold ${isSelected ? "text-blue-400" : "text-slate-200"} leading-snug mb-2">
+      <div class="text-xs font-bold ${isSelected ? "text-rose-300" : "text-zinc-200"} leading-snug mb-2">
         ${esc(analyst.name)}
       </div>
       <div class="flex items-baseline justify-center">
         <span class="text-2xl font-extrabold ${scoreColorClass(ev.score)}">${ev.score}</span>
-        <span class="text-xs font-bold text-slate-400 ml-0.5">/10</span>
+        <span class="text-xs font-bold text-zinc-400 ml-0.5">/10</span>
       </div>
     </button>`;
   }).join("");
@@ -1226,34 +1229,34 @@ function renderPortfolio() {
     <div class="flex items-center gap-4 pt-2">
       <div class="flex items-baseline">
         <span class="text-4xl font-extrabold ${scoreColorClass(activeEval.score)}">${activeEval.score}</span>
-        <span class="text-base font-bold text-slate-400 ml-1">/10</span>
+        <span class="text-base font-bold text-zinc-400 ml-1">/10</span>
       </div>
       <div>
         <h3 class="text-lg font-bold text-white">${esc(activeAnalyst.name)}</h3>
-        <p class="text-xs text-slate-400">${esc(activeAnalyst.tagline)}</p>
+        <p class="text-xs text-zinc-400">${esc(activeAnalyst.tagline)}</p>
       </div>
     </div>
 
-    <p class="text-sm text-slate-200 leading-relaxed">
+    <p class="text-sm text-zinc-200 leading-relaxed">
       A nota é ${activeEval.score}/10 (${scoreLabelPt(activeEval.score)}). Sob a perspetiva de ${esc(activeAnalyst.name)}
       (${esc(activeAnalyst.tagline.toLowerCase().replace(/\.$/, ""))}), o ponto forte é «${esc(activeEval.bestCriterion.label.toLowerCase())}»
       e o ponto de atenção é «${esc(activeEval.worstCriterion.label.toLowerCase())}».
     </p>
 
     <div class="space-y-2.5">
-      <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Critérios de Avaliação</h4>
+      <h4 class="text-xs font-bold text-rose-400 uppercase tracking-wider">Critérios de Avaliação</h4>
       <div class="space-y-2">
         ${activeEval.breakdown
           .map(
             (b) => `
           <div class="grid grid-cols-12 items-center gap-3 text-xs">
-            <div class="col-span-5 sm:col-span-4 text-slate-200">
-              ${esc(b.label)} <span class="text-slate-500">(${b.weight}%)</span>
+            <div class="col-span-5 sm:col-span-4 text-zinc-200">
+              ${esc(b.label)} <span class="text-zinc-500">(${b.weight}%)</span>
             </div>
-            <div class="col-span-5 sm:col-span-7 bg-slate-950 rounded-full h-2.5 overflow-hidden">
+            <div class="col-span-5 sm:col-span-7 bg-black rounded-full h-2.5 overflow-hidden border border-zinc-900">
               <div class="${barColorClass(b.score)} h-2.5 rounded-full transition-all" style="width: ${b.score * 10}%"></div>
             </div>
-            <div class="col-span-2 sm:col-span-1 text-right font-semibold text-slate-200">
+            <div class="col-span-2 sm:col-span-1 text-right font-semibold text-zinc-200">
               ${b.score}/10
             </div>
           </div>`,
@@ -1264,26 +1267,26 @@ function renderPortfolio() {
 
     <div class="space-y-2">
       <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Pontos fortes</h4>
-      <ul class="list-disc list-inside space-y-1 text-sm text-slate-200">
+      <ul class="list-disc list-inside space-y-1 text-sm text-zinc-200">
         ${activeEval.strengths.map((s) => `<li>${esc(s)}</li>`).join("")}
       </ul>
     </div>
 
     <div class="space-y-2">
       <h4 class="text-xs font-bold text-red-400 uppercase tracking-wider">Pontos de atenção</h4>
-      <ul class="list-disc list-inside space-y-1 text-sm text-slate-200">
+      <ul class="list-disc list-inside space-y-1 text-sm text-zinc-200">
         ${activeEval.weaknesses.map((w) => `<li>${esc(w)}</li>`).join("")}
       </ul>
     </div>
 
     <div class="space-y-2">
-      <h4 class="text-xs font-bold text-blue-400 uppercase tracking-wider">Como otimizar</h4>
-      <ol class="list-decimal list-inside space-y-1 text-sm text-slate-200">
+      <h4 class="text-xs font-bold text-rose-300 uppercase tracking-wider">Como otimizar</h4>
+      <ol class="list-decimal list-inside space-y-1 text-sm text-zinc-200">
         ${activeEval.improvements.map((imp) => `<li>${esc(imp)}</li>`).join("")}
       </ol>
     </div>
 
-    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+    <p class="text-[11px] text-zinc-500 pt-2 border-t border-zinc-800">
       Avaliação inspirada nos princípios de ${esc(activeAnalyst.name)}. Não constitui recomendação financeira.
     </p>
   `;

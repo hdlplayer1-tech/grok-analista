@@ -6,24 +6,24 @@
   <title>Alentejano Analista</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { background-color: #0f172a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
-    .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; }
-    .badge-pass { background-color: #064e3b; color: #34d399; }
-    .badge-fail { background-color: #7f1d1d; color: #f87171; }
+    body { background-color: #09090b; color: #f4f4f5; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background-color: #11090a; border: 1px solid rgba(153, 27, 27, 0.4); border-radius: 0.75rem; }
+    .badge-pass { background-color: #064e3b; color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-fail { background-color: rgba(127, 29, 29, 0.45); color: #fca5a5; border: 1px solid rgba(220, 38, 38, 0.5); }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
   </style>
 </head>
-<body class="min-h-screen p-4 sm:p-6">
+<body class="min-h-screen p-4 sm:p-6 selection:bg-red-800 selection:text-white">
   <div class="max-w-7xl mx-auto space-y-6">
     
     <!-- Cabeçalho -->
-    <header class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl">
+    <header class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl shadow-red-950/20">
       <div>
         <h1 class="text-2xl font-black text-white tracking-tight flex items-center gap-2">
           🍷 Alentejano Analista
         </h1>
-        <p class="text-xs text-slate-400 mt-1">Screener de mercados globais, watchlist e avaliação de portefólio</p>
+        <p class="text-xs text-zinc-400 mt-1">Screener de mercados globais, watchlist e avaliação de portefólio</p>
       </div>
 
       <!-- Pesquisa de Ativos -->
@@ -33,38 +33,38 @@
           id="searchInput" 
           oninput="handleSearchInput(event)" 
           placeholder="Pesquisar ticker, nome ou ISIN..." 
-          class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500"
+          class="w-full bg-black border border-zinc-800 rounded-lg px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-600"
         >
-        <div id="searchResultsDropdown" class="absolute left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl hidden z-50 max-h-60 overflow-y-auto"></div>
+        <div id="searchResultsDropdown" class="absolute left-0 right-0 mt-1 bg-zinc-950 border border-red-900/70 rounded-lg shadow-2xl hidden z-50 max-h-60 overflow-y-auto"></div>
       </div>
     </header>
 
     <!-- Erro global / Relógio -->
     <div class="flex justify-between items-center text-xs px-1">
       <span id="loadError" class="text-red-400 font-bold hidden"></span>
-      <span id="clock" class="text-slate-500 ml-auto">a carregar...</span>
+      <span id="clock" class="text-zinc-500 ml-auto">a carregar...</span>
     </div>
 
     <!-- Navegação por Abas -->
-    <nav class="flex gap-2 border-b border-slate-800 pb-3">
-      <button onclick="switchTab('screener')" id="tabBtnScreener" class="px-4 py-2 rounded-lg font-bold text-sm transition bg-blue-600 text-white shadow">Screener</button>
-      <button onclick="switchTab('watchlist')" id="tabBtnWatchlist" class="px-4 py-2 rounded-lg font-bold text-sm transition text-slate-400 hover:text-white">Watchlist (<span id="watchlistCountBadge">0</span>)</button>
-      <button onclick="switchTab('portfolio')" id="tabBtnPortfolio" class="px-4 py-2 rounded-lg font-bold text-sm transition text-slate-400 hover:text-white">Portefólio</button>
+    <nav class="flex gap-2 border-b border-red-950/60 pb-3">
+      <button onclick="switchTab('screener')" id="tabBtnScreener" class="px-4 py-2 rounded-lg font-bold text-sm transition bg-red-800 text-white border border-red-600/70 shadow-lg shadow-red-950/60">Screener</button>
+      <button onclick="switchTab('watchlist')" id="tabBtnWatchlist" class="px-4 py-2 rounded-lg font-bold text-sm transition text-zinc-400 hover:text-white hover:bg-zinc-900">Watchlist (<span id="watchlistCountBadge">0</span>)</button>
+      <button onclick="switchTab('portfolio')" id="tabBtnPortfolio" class="px-4 py-2 rounded-lg font-bold text-sm transition text-zinc-400 hover:text-white hover:bg-zinc-900">Portefólio</button>
     </nav>
 
     <!-- Barra de Modelos Global (visível no Screener e Watchlist) -->
     <div id="globalModelsBar" class="card p-5 space-y-4">
       <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Filtrar por Analista Global</h3>
-        <span id="activeProfileBadgeScreener" class="text-[10px] bg-blue-950 text-blue-300 px-2.5 py-1 rounded border border-blue-800 font-semibold">Analista: HDL</span>
+        <h3 class="text-xs font-bold text-rose-300/90 uppercase tracking-wider">Filtrar por Analista Global</h3>
+        <span id="activeProfileBadgeScreener" class="text-[10px] bg-red-950/80 text-rose-300 px-2.5 py-1 rounded border border-red-800/70 font-semibold">Analista: HDL</span>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
-        <button onclick="setGlobalProfile('HDL')" id="btn-HDL" class="p-3 rounded-lg border text-center font-bold transition border-blue-500 bg-blue-900/40 text-blue-400 text-xs">HDL</button>
-        <button onclick="setGlobalProfile('Buffett')" id="btn-Buffett" class="p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs">Buffett</button>
-        <button onclick="setGlobalProfile('Graham')" id="btn-Graham" class="p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs">Graham</button>
-        <button onclick="setGlobalProfile('Simons')" id="btn-Simons" class="p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs">Simons</button>
-        <button onclick="setGlobalProfile('Burry')" id="btn-Burry" class="p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs">Burry</button>
-        <button onclick="setGlobalProfile('Dalio')" id="btn-Dalio" class="p-3 rounded-lg border text-center font-bold transition border-slate-700 bg-slate-800 text-slate-300 text-xs">Dalio</button>
+        <button onclick="setGlobalProfile('HDL')" id="btn-HDL" class="p-3 rounded-lg border text-center font-bold transition border-red-500 bg-red-950/70 text-rose-300 text-xs shadow">HDL</button>
+        <button onclick="setGlobalProfile('Buffett')" id="btn-Buffett" class="p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80">Buffett</button>
+        <button onclick="setGlobalProfile('Graham')" id="btn-Graham" class="p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80">Graham</button>
+        <button onclick="setGlobalProfile('Simons')" id="btn-Simons" class="p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80">Simons</button>
+        <button onclick="setGlobalProfile('Burry')" id="btn-Burry" class="p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80">Burry</button>
+        <button onclick="setGlobalProfile('Dalio')" id="btn-Dalio" class="p-3 rounded-lg border text-center font-bold transition border-zinc-800 bg-zinc-900 text-zinc-300 text-xs hover:border-red-900/80">Dalio</button>
       </div>
     </div>
 
@@ -73,7 +73,7 @@
       <div class="card overflow-x-auto shadow-xl">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="border-b border-slate-700 text-slate-400 bg-slate-900/50 uppercase tracking-wider text-[10px]">
+            <tr class="border-b border-red-950/80 text-rose-300/90 bg-black/70 uppercase tracking-wider text-[10px]">
               <th class="p-3 text-center">★</th>
               <th class="p-3">Ativo</th>
               <th class="p-3">Mercado</th>
@@ -86,21 +86,21 @@
               <th class="p-3">Sinal do Analista</th>
             </tr>
           </thead>
-          <tbody id="screenerTableBody" class="divide-y divide-slate-800"></tbody>
+          <tbody id="screenerTableBody" class="divide-y divide-zinc-900"></tbody>
         </table>
       </div>
     </div>
 
     <!-- SEPARADOR 2: WATCHLIST -->
     <div id="tabWatchlist" class="tab-content space-y-6">
-      <div id="watchlistEmptyState" class="card p-12 text-center text-slate-400 space-y-2 hidden">
+      <div id="watchlistEmptyState" class="card p-12 text-center text-zinc-400 space-y-2 hidden">
         <p class="text-base font-bold text-white">A tua watchlist está vazia.</p>
         <p class="text-xs">Clica na estrela ★ no Screener ou pesquisa um ativo para adicioná-lo.</p>
       </div>
       <div id="watchlistTableWrapper" class="card overflow-x-auto shadow-xl">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
-            <tr class="border-b border-slate-700 text-slate-400 bg-slate-900/50 uppercase tracking-wider text-[10px]">
+            <tr class="border-b border-red-950/80 text-rose-300/90 bg-black/70 uppercase tracking-wider text-[10px]">
               <th class="p-3">★</th>
               <th class="p-3">Ativo</th>
               <th class="p-3">Preço (EUR)</th>
@@ -115,7 +115,7 @@
               <th class="p-3">Sinal do Analista</th>
             </tr>
           </thead>
-          <tbody id="watchlistTableBody" class="divide-y divide-slate-800"></tbody>
+          <tbody id="watchlistTableBody" class="divide-y divide-zinc-900"></tbody>
         </table>
       </div>
     </div>
@@ -128,32 +128,32 @@
         <h2 class="text-sm font-bold text-white uppercase tracking-wider">Adicionar Posição ao Portefólio</h2>
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
           <div class="sm:col-span-7 relative">
-            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Ativo (Nome, Ticker ou ISIN)</label>
+            <label class="block text-[10px] font-bold text-zinc-400 uppercase mb-1">Ativo (Nome, Ticker ou ISIN)</label>
             <input 
               type="text" 
               id="portfolioSearchInput" 
               oninput="handlePortfolioSearchInput(event)" 
               placeholder="Ex.: IWDA, VWCE, Tesla..." 
-              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+              class="w-full bg-black border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-600"
             >
-            <div id="portfolioSearchDropdown" class="absolute left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl hidden z-50 max-h-60 overflow-y-auto"></div>
+            <div id="portfolioSearchDropdown" class="absolute left-0 right-0 mt-1 bg-zinc-950 border border-red-900/70 rounded-lg shadow-2xl hidden z-50 max-h-60 overflow-y-auto"></div>
           </div>
           <div class="sm:col-span-3">
-            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">N.º de Ações / Unidades</label>
+            <label class="block text-[10px] font-bold text-zinc-400 uppercase mb-1">N.º de Ações / Unidades</label>
             <input 
               type="number" 
               step="any" 
               min="0" 
               id="portfolioSharesInput" 
               placeholder="Ex.: 10 ou 1.5" 
-              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+              class="w-full bg-black border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-red-600"
             >
           </div>
           <div class="sm:col-span-2">
             <button 
               type="button" 
               onclick="addPortfolioPosition()" 
-              class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs py-2 px-4 rounded-lg transition shadow"
+              class="w-full bg-red-800 hover:bg-red-700 text-white font-bold text-xs py-2 px-4 rounded-lg border border-red-600/70 transition shadow shadow-red-950/60"
             >Adicionar</button>
           </div>
         </div>
@@ -162,15 +162,15 @@
 
       <!-- Tabela de Posições -->
       <div class="card overflow-hidden shadow-xl">
-        <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/40">
+        <div class="p-4 border-b border-red-950/70 flex justify-between items-center bg-black/50">
           <h2 class="text-xs font-bold text-white uppercase tracking-wider">As Minhas Posições</h2>
           <div class="flex items-center gap-4">
-            <span class="text-xs text-slate-400">Total: <strong id="portfolioTotalValue" class="text-emerald-400 text-sm">0,00 €</strong></span>
-            <button type="button" onclick="clearPortfolio()" class="text-[10px] text-red-400 hover:text-red-300 font-semibold uppercase">Limpar tudo</button>
+            <span class="text-xs text-zinc-400">Total: <strong id="portfolioTotalValue" class="text-emerald-400 text-sm">0,00 €</strong></span>
+            <button type="button" onclick="clearPortfolio()" class="text-[10px] text-rose-400 hover:text-rose-300 font-semibold uppercase">Limpar tudo</button>
           </div>
         </div>
 
-        <div id="portfolioEmptyState" class="p-12 text-center text-slate-400 space-y-2">
+        <div id="portfolioEmptyState" class="p-12 text-center text-zinc-400 space-y-2">
           <p class="text-base font-bold text-white">O teu portefólio está vazio.</p>
           <p class="text-xs">Adiciona posições em cima indicando o número de ações para ver a avaliação em tempo real.</p>
         </div>
@@ -178,7 +178,7 @@
         <div id="portfolioTableWrapper" class="overflow-x-auto hidden">
           <table class="w-full text-left text-xs border-collapse">
             <thead>
-              <tr class="border-b border-slate-700 text-slate-400 bg-slate-900/50 uppercase tracking-wider text-[10px]">
+              <tr class="border-b border-red-950/80 text-rose-300/90 bg-black/70 uppercase tracking-wider text-[10px]">
                 <th class="p-3">Ativo</th>
                 <th class="p-3">Tipo de Ativo</th>
                 <th class="p-3">Setor (GICS)</th>
@@ -188,26 +188,26 @@
                 <th class="p-3 text-right">Ação</th>
               </tr>
             </thead>
-            <tbody id="portfolioTableBody" class="divide-y divide-slate-800"></tbody>
+            <tbody id="portfolioTableBody" class="divide-y divide-zinc-900"></tbody>
           </table>
         </div>
       </div>
 
       <!-- Gráfico Circular com 3 Separadores -->
       <div id="portfolioChartsSection" class="card p-6 space-y-5 hidden shadow-xl">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-950/70 pb-4">
           <div>
             <h2 class="text-sm font-bold text-white uppercase tracking-wider">Repartição Visual do Portefólio</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Alterna entre os separadores para ver pesos globais, ações individuais e setores GICS</p>
+            <p class="text-xs text-zinc-400 mt-0.5">Alterna entre os separadores para ver pesos globais, ações individuais e setores GICS</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" id="chartTabAssets" onclick="setPortfolioChartTab('assets')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-blue-600 text-white shadow">
+            <button type="button" id="chartTabAssets" onclick="setPortfolioChartTab('assets')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-red-800 text-white border border-red-600/70 shadow">
               Ativos no Portefólio
             </button>
-            <button type="button" id="chartTabStocks" onclick="setPortfolioChartTab('stocks')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white">
+            <button type="button" id="chartTabStocks" onclick="setPortfolioChartTab('stocks')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:border-red-900">
               Ações Individuais
             </button>
-            <button type="button" id="chartTabGics" onclick="setPortfolioChartTab('gics')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:text-white">
+            <button type="button" id="chartTabGics" onclick="setPortfolioChartTab('gics')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:border-red-900">
               Setores GICS
             </button>
           </div>
@@ -217,7 +217,7 @@
       </div>
 
       <!-- Aviso de TER em falta -->
-      <div id="portfolioTerWarning" class="card p-4 bg-amber-950/20 border-amber-800/50 text-amber-300 text-xs hidden flex items-center justify-between">
+      <div id="portfolioTerWarning" class="card p-4 bg-amber-950/25 border-amber-800/50 text-amber-300 text-xs hidden flex items-center justify-between">
         <span>⚠️ Alguns ETFs não têm o TER (comissão) preenchido ou obtido automaticamente. Podes preenchê-lo diretamente na tabela acima (ex.: 0,20 para 0,20%).</span>
       </div>
 
@@ -225,14 +225,14 @@
       <div id="portfolioAnalystsSection" class="card p-6 space-y-6 hidden shadow-xl">
         <div>
           <h2 class="text-sm font-bold text-white uppercase tracking-wider mb-1">Avaliação dos Analistas de Portefólio</h2>
-          <p class="text-xs text-slate-400">Clica num analista para ver a auditoria detalhada da tua alocação atual</p>
+          <p class="text-xs text-zinc-400">Clica num analista para ver a auditoria detalhada da tua alocação atual</p>
         </div>
 
         <!-- Grelha com os 6 Analistas -->
         <div id="portfolioAnalystCards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3"></div>
 
         <!-- Painel de Detalhe do Analista Selecionado -->
-        <div id="portfolioAnalystDetail" class="card p-6 bg-slate-900/80 border-slate-700 space-y-6"></div>
+        <div id="portfolioAnalystDetail" class="card p-6 bg-black/75 border-red-950/70 space-y-6"></div>
       </div>
 
     </div>
