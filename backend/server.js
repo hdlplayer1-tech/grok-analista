@@ -51,9 +51,9 @@ function cached(key, ttl, fn) {
   return promise;
 }
 
-async function fetchJson(url, extraHeaders) {
+async function fetchJson(url) {
   const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/json", ...(extraHeaders || {}) },
+    headers: { "User-Agent": UA, Accept: "application/json" },
     signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -104,103 +104,6 @@ function lastPoint(series) {
 }
 
 async function loadFundamentals(symbol) {
-  const fromSeries = await loadFundamentalsSeries(symbol).catch(() => null);
-  if (fromSeries && (fromSeries.eps != null || fromSeries.peReported != null)) return fromSeries;
-  const failures = [];
-  for (const load of [loadFundamentalsCrumb, loadFundamentalsPage]) {
-    try {
-      const fund = await load(symbol);
-      if (fund && (fund.eps != null || fund.peReported != null)) {
-        return { ...fund, ter: fromSeries?.ter ?? fund.ter ?? null };
-      }
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-  if (failures.length) console.error(`[pe] ${symbol}`, failures.join(" | "));
-  return fromSeries ?? { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
-}
-
-function labeledNumber(html, label) {
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = html.match(new RegExp(`${escaped}[\\s\\S]{0,700}?data-value="(-?[0-9]+(?:[.][0-9]+)?)"`));
-  if (!match) return null;
-  const value = Number(match[1]);
-  return Number.isFinite(value) ? value : null;
-}
-
-async function loadFundamentalsPage(symbol) {
-  const res = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/`, {
-    headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" },
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const html = await res.text();
-  const eps = labeledNumber(html, "EPS (TTM)");
-  const peReported = labeledNumber(html, "PE Ratio (TTM)");
-  if (eps == null && peReported == null) throw new Error("sem P/E na página");
-  return { eps, epsAsOf: null, peReported, peAsOf: null, ter: null };
-}
-
-let crumbBox = { exp: 0, crumb: "", cookie: "" };
-
-async function yahooSession(force) {
-  if (!force && crumbBox.exp > Date.now() && crumbBox.crumb && crumbBox.cookie) return crumbBox;
-  const boot = await fetch("https://fc.yahoo.com", {
-    headers: { "User-Agent": UA },
-    redirect: "manual",
-    signal: AbortSignal.timeout(12_000),
-  });
-  const parts = typeof boot.headers.getSetCookie === "function" ? boot.headers.getSetCookie() : [];
-  let cookie = parts
-    .map((part) => part.split(";")[0])
-    .filter((part) => part.startsWith("A3="))
-    .join("; ");
-  if (!cookie) {
-    const raw = boot.headers.get("set-cookie") || "";
-    const match = raw.match(/A3=[^;,\s]+/);
-    cookie = match ? match[0] : "";
-  }
-  if (!cookie) throw new Error("sem cookie Yahoo");
-  const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
-    headers: { "User-Agent": UA, Cookie: cookie, Accept: "text/plain" },
-    signal: AbortSignal.timeout(12_000),
-  });
-  const crumb = (await crumbRes.text()).trim();
-  if (!crumbRes.ok || !crumb || crumb.includes("<")) throw new Error("sem crumb Yahoo");
-  crumbBox = { exp: Date.now() + 30 * 60 * 1000, crumb, cookie };
-  return crumbBox;
-}
-
-function statRaw(node) {
-  if (typeof node === "number" && Number.isFinite(node)) return node;
-  if (node && typeof node.raw === "number" && Number.isFinite(node.raw)) return node.raw;
-  return null;
-}
-
-async function loadFundamentalsCrumb(symbol, retry = true) {
-  const session = await yahooSession(!retry);
-  const url =
-    `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbol)}` +
-    `&crumb=${encodeURIComponent(session.crumb)}`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/json", Cookie: session.cookie },
-    signal: AbortSignal.timeout(12_000),
-  });
-  if ((res.status === 401 || res.status === 403) && retry) {
-    crumbBox = { exp: 0, crumb: "", cookie: "" };
-    return loadFundamentalsCrumb(symbol, false);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const json = await res.json();
-  const row = json.quoteResponse?.result?.[0] ?? {};
-  const eps = statRaw(row.epsTrailingTwelveMonths);
-  const peReported = statRaw(row.trailingPE);
-  if (eps == null && peReported == null) throw new Error("sem P/E na cotação");
-  return { eps, epsAsOf: null, peReported, peAsOf: null, ter: null };
-}
-
-async function loadFundamentalsSeries(symbol) {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 800 * 24 * 3600;
   const url =
@@ -330,7 +233,7 @@ async function rateToEur(currency) {
 
 async function getQuote(symbol) {
   const [chart, fund] = await Promise.all([
-    cached(`chart:${symbol}`, CHART_TTL, () => loadChart(symbol, "10y")),
+    cached(`chart:${symbol}`, CHART_TTL, () => loadChart(symbol, "5y")),
     cached(`fund:${symbol}`, FUND_TTL, () => loadFundamentals(symbol)).catch(() => ({
       eps: null,
       epsAsOf: null,
