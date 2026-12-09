@@ -24,18 +24,18 @@ const GICS_SECTORS = [
 ];
 
 const CHART_COLORS = [
-  "#dc2626",
-  "#991b1b",
-  "#f43f5e",
-  "#e11d48",
-  "#7f1d1d",
-  "#fb7185",
-  "#ea580c",
-  "#d97706",
-  "#be123c",
-  "#9f1239",
-  "#b91c1c",
-  "#52525b",
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#8b5cf6",
+  "#ec4899",
+  "#06b6d4",
+  "#f97316",
+  "#84cc16",
+  "#14b8a6",
+  "#a855f7",
+  "#ef4444",
+  "#64748b",
 ];
 
 let quotes = {};
@@ -894,7 +894,7 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
           const bubbleHtml = isOpen
             ? `
               <div class="relative mt-2 ml-2 bg-black border border-red-700/80 rounded-xl p-3.5 shadow-2xl shadow-red-950/50 text-xs">
-                <span class="-top-2 left-5 w-3.5 h-3.5 bg-black border-l border-t border-red-700/80 rotate-45 absolute"></span>
+                <span class=" -top-2 left-5 w-3.5 h-3.5 bg-black border-l border-t border-red-700/80 rotate-45 absolute"></span>
                 <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-800">
                   <span class="font-bold text-rose-300">Empresas em ${esc(item.label)}</span>
                   <button
