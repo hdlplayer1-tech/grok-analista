@@ -104,17 +104,19 @@ function evaluateSignal(stock, prof) {
 }
 
 function peHtml(stock) {
-  if (stock.pe == null) return `<span class="text-zinc-500">N/A</span>`;
+  if (!stock || stock.pe == null || !Number.isFinite(stock.pe) || stock.pe <= 0) {
+    return `<span class="text-zinc-500">N/A</span>`;
+  }
   let note = "publicado";
   let title = "Último P/E publicado";
   if (stock.peLive && stock.peMethod === "eps" && stock.eps != null) {
     note = "ao vivo";
-    title = `P/E = ${stock.origPrice} ${stock.origCurrency} ÷ EPS ${stock.eps} (12 meses${stock.epsAsOf ? ", " + stock.epsAsOf : ""})`;
+    title = `P/E = ${stock.origPrice} ${stock.origCurrency || ""} ÷ EPS ${stock.eps} (12 meses${stock.epsAsOf ? ", " + stock.epsAsOf : ""})`;
   } else if (stock.peLive) {
     note = "ao vivo";
     title = `P/E publicado${stock.peAsOf ? " em " + stock.peAsOf : ""} ajustado ao preço atual`;
   }
-  return `<div title="${title}"><div class="font-semibold text-white">${money(stock.pe)}</div><div class="text-[10px] text-rose-400">${note}</div></div>`;
+  return `<div title="${esc(title)}"><div class="font-semibold text-white">${money(stock.pe)}</div><div class="text-[10px] text-rose-400">${note}</div></div>`;
 }
 
 function spark(points) {
@@ -417,7 +419,7 @@ const PORTFOLIO_ANALYSTS = [
     name: "John Bogle",
     tagline: "Custos baixos, fundos de índice amplos e simplicidade.",
     weights: [
-      { key: "costs", label: "Custos e comissões (TER)", weight: 35 },
+      { key: "costs", label: "Custos e estrutura de fundos", weight: 35 },
       { key: "broad", label: "Exposição a índices amplos", weight: 30 },
       { key: "simplicity", label: "Simplicidade da carteira", weight: 20 },
       { key: "lowSpec", label: "Baixa especulação", weight: 15 },
@@ -430,7 +432,7 @@ const PORTFOLIO_ANALYSTS = [
     weights: [
       { key: "multiAsset", label: "Diversificação multicalasse", weight: 35 },
       { key: "broad", label: "Núcleo em ativos globais", weight: 25 },
-      { key: "costs", label: "Custos controlados", weight: 20 },
+      { key: "costs", label: "Eficiência de custos", weight: 20 },
       { key: "lowSpec", label: "Disciplina institucional", weight: 20 },
     ],
   },
@@ -441,7 +443,7 @@ const PORTFOLIO_ANALYSTS = [
     weights: [
       { key: "riskBalance", label: "Proteção e obrigações", weight: 35 },
       { key: "diversification", label: "Diversificação global", weight: 30 },
-      { key: "costs", label: "Custos baixos", weight: 20 },
+      { key: "costs", label: "Custos contidos", weight: 20 },
       { key: "simplicity", label: "Simplicidade", weight: 15 },
     ],
   },
@@ -561,35 +563,25 @@ async function addPortfolioPosition() {
     return;
   }
 
-  let quoteData = null;
-  try {
-    const qRes = await fetch("/api/quote?symbol=" + encodeURIComponent(candidate.symbol));
-    if (qRes.ok) {
-      quoteData = await qRes.json();
-      quotes[candidate.symbol.toUpperCase()] = quoteData;
-    }
-  } catch {}
-
-  const finalName = (quoteData && quoteData.name) || candidate.name || candidate.symbol;
+  const symbolUpper = candidate.symbol.toUpperCase();
+  const finalName = candidate.name || symbolUpper;
   const detectedType = classifyAsset({
-    symbol: candidate.symbol,
+    symbol: symbolUpper,
     name: finalName,
-    type: (quoteData && quoteData.quoteType) || candidate.type,
+    type: candidate.type,
   });
-  const detectedTer = quoteData && typeof quoteData.ter === "number" ? quoteData.ter : null;
 
-  const existingIndex = portfolio.findIndex((p) => p.ticker.toUpperCase() === candidate.symbol.toUpperCase());
+  const existingIndex = portfolio.findIndex((p) => p.ticker.toUpperCase() === symbolUpper);
   if (existingIndex >= 0) {
     portfolio[existingIndex].shares = portfolio[existingIndex].shares + sharesVal;
   } else {
     portfolio.push({
       id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-      ticker: candidate.symbol.toUpperCase(),
+      ticker: symbolUpper,
       name: finalName,
       type: detectedType,
       gicsSector: "",
       shares: sharesVal,
-      ter: detectedTer,
     });
   }
 
@@ -602,11 +594,7 @@ async function addPortfolioPosition() {
   feedback.textContent = `Adicionado/Atualizado: ${finalName}.`;
   feedback.className = "text-sm text-zinc-300";
 
-  if (!quotes[candidate.symbol.toUpperCase()]) {
-    refresh([candidate.symbol.toUpperCase()]);
-  } else {
-    renderPortfolio();
-  }
+  await refresh([symbolUpper]);
 }
 
 function updatePositionType(id, newType) {
@@ -615,10 +603,6 @@ function updatePositionType(id, newType) {
   portfolio[index].type = newType;
   if (newType !== "stock") {
     portfolio[index].gicsSector = "";
-  }
-  const typeMeta = ASSET_TYPES.find((t) => t.id === newType);
-  if (!typeMeta || !typeMeta.isEtf) {
-    portfolio[index].ter = null;
   }
   savePortfolio();
   renderPortfolio();
@@ -637,20 +621,6 @@ function updatePositionShares(id, rawVal) {
   if (index < 0 || !portfolio[index]) return;
   const parsed = parseFloat(String(rawVal).replace(",", "."));
   portfolio[index].shares = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-  savePortfolio();
-  renderPortfolio();
-}
-
-function updatePositionTer(id, rawTer) {
-  const index = findPortfolioIndexById(id);
-  if (index < 0 || !portfolio[index]) return;
-  const cleaned = String(rawTer).trim().replace(",", ".");
-  if (!cleaned || cleaned.toLowerCase() === "n/d") {
-    portfolio[index].ter = null;
-  } else {
-    const parsed = parseFloat(cleaned);
-    portfolio[index].ter = Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-  }
   savePortfolio();
   renderPortfolio();
 }
@@ -715,17 +685,25 @@ function computeUnifiedPortfolioMetrics() {
   const processedPositions = portfolio
     .map((p, idx) => {
       const q = quotes[p.ticker];
-      const price = q ? q.price : 0;
+      const price = q && Number.isFinite(q.price) ? q.price : 0;
       const gicsSector = p.type === "stock" ? p.gicsSector || "" : "";
-      const pe = q ? q.pe : null;
+      const pe = q && q.pe != null && Number.isFinite(q.pe) && q.pe > 0 ? q.pe : null;
       const value = (p.shares || 0) * price;
       total += value;
       return {
         ...p,
         id: p.id || `pos_${idx}_${p.ticker}`,
+        name: (q && q.name) || p.name || p.ticker,
         price,
         gicsSector,
         pe,
+        peLive: Boolean(q && q.peLive),
+        peMethod: q ? q.peMethod : null,
+        eps: q ? q.eps : null,
+        epsAsOf: q ? q.epsAsOf : null,
+        peAsOf: q ? q.peAsOf : null,
+        origPrice: q ? q.origPrice : null,
+        origCurrency: q ? q.origCurrency : "",
         value,
       };
     })
@@ -743,64 +721,42 @@ function computeUnifiedPortfolioMetrics() {
 
   let broadWeight = 0;
   let bondWeight = 0;
-  let goldWeight = 0;
   let specValue = 0;
-  let validPeCount = 0;
-  let sumPe = 0;
-  let etfTotalWeight = 0;
-  let etfKnownTerWeight = 0;
-  let weightedTerSum = 0;
+  let peWeightedSum = 0;
+  let peWeightTotal = 0;
 
   for (const p of processedPositions) {
-    const w = (p.value / total) * 100;
-    if (p.type === "etf_broad") broadWeight += w;
-    else if (p.type === "etf_bond" || p.type === "cash") bondWeight += w;
-    else if (p.type === "etf_gold") goldWeight += w;
+    const w = total > 0 ? p.value / total : 0;
+    const wPct = w * 100;
+    if (p.type === "etf_broad") broadWeight += wPct;
+    else if (p.type === "etf_bond" || p.type === "cash") bondWeight += wPct;
     else if (p.type === "crypto") specValue += p.value;
 
-    if (p.type && p.type.startsWith("etf_")) {
-      etfTotalWeight += w;
-      if (p.ter != null && Number.isFinite(p.ter)) {
-        etfKnownTerWeight += w;
-        weightedTerSum += w * p.ter;
-      }
-    }
-
-    if (p.pe != null && p.pe > 0) {
-      validPeCount++;
-      sumPe += p.pe;
+    if (p.pe != null && p.pe > 0 && p.value > 0) {
+      peWeightedSum += p.pe * p.value;
+      peWeightTotal += p.value;
     }
   }
 
   const specWeight = (specValue / total) * 100;
-  const avgPe = validPeCount > 0 ? sumPe / validPeCount : 18;
+  const avgPe = peWeightTotal > 0 ? peWeightedSum / peWeightTotal : 18;
 
-  const unknownEtfWeight = Math.max(0, etfTotalWeight - etfKnownTerWeight);
-  const effectiveTer = etfTotalWeight > 0 ? (weightedTerSum + unknownEtfWeight * 0.3) / etfTotalWeight : 0.15;
-  const majorityMissingTer = etfTotalWeight > 0 && etfKnownTerWeight < etfTotalWeight * 0.5;
+  const qualityConcentrationScore = maxWeight > 50 ? 4 : maxWeight > 30 ? 7 : 10;
+  const valuationPeScore = avgPe > 30 ? 4 : avgPe > 20 ? 7 : 10;
+  const sectorSpreadScore = distinctSectors >= 3 ? 10 : distinctSectors === 2 ? 7 : 4;
+  const lowSpecScore = specWeight <= 2 ? 10 : specWeight <= 10 ? 7 : 3;
 
-  let costsScore = 10;
-  if (effectiveTer <= 0.15) costsScore = 10;
-  else if (effectiveTer <= 0.25) costsScore = 8;
-  else if (effectiveTer <= 0.4) costsScore = 6;
-  else costsScore = 4;
-  if (majorityMissingTer && costsScore > 6) costsScore = 6;
+  const sweetSpotCountScore = count >= 6 && count <= 15 ? 10 : count <= 20 ? 7 : 4;
+  const noDominantConcentrationScore = maxWeight <= 25 ? 10 : maxWeight <= 40 ? 7 : 4;
+  const growthPotentialScore = 8;
+  const focusQualityScore = count >= 5 && count <= 15 ? 10 : 7;
 
-  let qualityConcentrationScore = maxWeight > 50 ? 4 : maxWeight > 30 ? 7 : 10;
-  let valuationPeScore = avgPe > 30 ? 4 : avgPe > 20 ? 7 : 10;
-  let sectorSpreadScore = distinctSectors >= 3 ? 10 : distinctSectors === 2 ? 7 : 4;
-  let lowSpecScore = specWeight <= 2 ? 10 : specWeight <= 10 ? 7 : 3;
-
-  let sweetSpotCountScore = count >= 6 && count <= 15 ? 10 : count <= 20 ? 7 : 4;
-  let noDominantConcentrationScore = maxWeight <= 25 ? 10 : maxWeight <= 40 ? 7 : 4;
-  let growthPotentialScore = 8;
-  let focusQualityScore = count >= 5 && count <= 15 ? 10 : 7;
-
-  let broadScore = Math.min(10, Math.max(0, Math.round(((broadWeight || (count >= 5 ? 60 : 30)) / 85) * 10)));
-  let simplicityScore = count <= 6 ? 10 : count <= 12 ? 7 : 4;
-  let diversificationScore = Math.min(10, Math.max(2, Math.round(distinctSectors * 2.5)));
-  let riskBalanceScore = bondWeight >= 15 ? 9 : 6;
-  let multiAssetScore = distinctSectors >= 3 || bondWeight > 0 ? 9 : 6;
+  const costsScore = 8;
+  const broadScore = Math.min(10, Math.max(0, Math.round(((broadWeight || (count >= 5 ? 60 : 30)) / 85) * 10)));
+  const simplicityScore = count <= 6 ? 10 : count <= 12 ? 7 : 4;
+  const diversificationScore = Math.min(10, Math.max(2, Math.round(distinctSectors * 2.5)));
+  const riskBalanceScore = bondWeight >= 15 ? 9 : 6;
+  const multiAssetScore = distinctSectors >= 3 || bondWeight > 0 ? 9 : 6;
 
   return {
     total,
@@ -814,8 +770,6 @@ function computeUnifiedPortfolioMetrics() {
       specWeight,
       broadWeight,
       bondWeight,
-      effectiveTer,
-      missingEtfTer: majorityMissingTer,
       scores: {
         qualityConcentration: qualityConcentrationScore,
         valuationPe: valuationPeScore,
@@ -894,7 +848,7 @@ function buildPieChartHtml(slices, centerTitle, centerSubtitle, emptyMessage, op
           const bubbleHtml = isOpen
             ? `
               <div class="relative mt-2 ml-2 bg-black border border-red-700/80 rounded-xl p-3.5 shadow-2xl shadow-red-950/50 text-xs">
-                <span class=" -top-2 left-5 w-3.5 h-3.5 bg-black border-l border-t border-red-700/80 rotate-45 absolute"></span>
+                <span class="-top-2 left-5 w-3.5 h-3.5 bg-black border-l border-t border-red-700/80 rotate-45 absolute"></span>
                 <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-800">
                   <span class="font-bold text-rose-300">Empresas em ${esc(item.label)}</span>
                   <button
@@ -1085,7 +1039,6 @@ function renderPortfolio() {
   const tbody = document.getElementById("portfolioTableBody");
   const empty = document.getElementById("portfolioEmptyState");
   const wrap = document.getElementById("portfolioTableWrapper");
-  const warning = document.getElementById("portfolioTerWarning");
   const analystsSection = document.getElementById("portfolioAnalystsSection");
 
   if (!tbody) return;
@@ -1093,7 +1046,6 @@ function renderPortfolio() {
   if (!portfolio.length) {
     empty.classList.remove("hidden");
     wrap.classList.add("hidden");
-    if (warning) warning.classList.add("hidden");
     analystsSection.classList.add("hidden");
     renderPortfolioCharts(0, 0, []);
     tbody.innerHTML = "";
@@ -1108,7 +1060,6 @@ function renderPortfolio() {
   const { total, stockTotalValue, processedPositions, metrics } = computeUnifiedPortfolioMetrics();
 
   document.getElementById("portfolioTotalValue").textContent = `${money(total)} €`;
-  if (warning) warning.classList.toggle("hidden", !(metrics && metrics.missingEtfTer));
 
   const missingTickers = portfolio.filter((p) => !quotes[p.ticker]).map((p) => p.ticker);
   if (missingTickers.length > 0) {
@@ -1119,7 +1070,6 @@ function renderPortfolio() {
     .map((pos) => {
       const posIdEsc = esc(pos.id);
       const weightPct = total > 0 ? (pos.value / total) * 100 : 0;
-      const typeMeta = ASSET_TYPES.find((t) => t.id === pos.type) || ASSET_TYPES[0];
 
       const sectorCell =
         pos.type === "stock"
@@ -1133,19 +1083,6 @@ function renderPortfolio() {
               ).join("")}
             </select>`
           : `<span class="text-zinc-500">—</span>`;
-
-      const terCell = typeMeta.isEtf
-        ? `<div class="inline-flex flex-col items-start">
-            <input
-              type="text"
-              value="${pos.ter != null ? esc(String(pos.ter).replace(".", ",")) : ""}"
-              placeholder="n/d"
-              onchange="updatePositionTer('${posIdEsc}', this.value)"
-              class="w-20 bg-black border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs focus:outline-none focus:border-red-600"
-            >
-            <span class="text-[10px] text-zinc-500 mt-0.5">%</span>
-          </div>`
-        : `<span class="text-zinc-500">—</span>`;
 
       return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
         <td class="p-3">
@@ -1177,7 +1114,7 @@ function renderPortfolio() {
         <td class="p-3 font-bold text-white">
           ${weightPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
         </td>
-        <td class="p-3">${terCell}</td>
+        <td class="p-3">${peHtml(pos)}</td>
         <td class="p-3 text-right">
           <button
             type="button"
