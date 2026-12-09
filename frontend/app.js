@@ -38,84 +38,6 @@ const CHART_COLORS = [
   "#64748b",
 ];
 
-const ASSET_TYPES = [
-  { id: "stock", label: "Ação individual", isStock: true, isEtf: false },
-  { id: "etf_broad", label: "ETF de ações", isStock: false, isEtf: true },
-  { id: "etf_bond", label: "ETF de obrigações", isStock: false, isEtf: true },
-  { id: "etf_thematic", label: "ETF temático / setorial", isStock: false, isEtf: true },
-  { id: "etf_gold", label: "ETC Ouro / matérias-primas", isStock: false, isEtf: true },
-  { id: "crypto", label: "Cripto / especulativo", isStock: false, isEtf: false },
-  { id: "cash", label: "Liquidez / mercado monetário", isStock: false, isEtf: false },
-];
-
-const PORTFOLIO_ANALYSTS = [
-  {
-    id: "buffett",
-    name: "Warren Buffett",
-    tagline: "Qualidade, vantagens competitivas (moats) e múltiplos P/E comportáveis.",
-    weights: [
-      { key: "qualityConcentration", label: "Foco e peso das empresas", weight: 35 },
-      { key: "valuationPe", label: "Rácio P/E comportável", weight: 25 },
-      { key: "sectorSpread", label: "Diversificação setorial", weight: 25 },
-      { key: "lowSpec", label: "Ausência de especulação", weight: 15 },
-    ],
-  },
-  {
-    id: "lynch",
-    name: "Peter Lynch",
-    tagline: "GARP, portefólio equilibrado (6 a 15 posições) e crescimento.",
-    weights: [
-      { key: "sweetSpotCount", label: "Número ideal de posições (6-15)", weight: 35 },
-      { key: "noDominantConcentration", label: "Equilíbrio de pesos", weight: 30 },
-      { key: "growthPotential", label: "Potencial de mercado", weight: 20 },
-      { key: "lowSpec", label: "Controlo de risco", weight: 15 },
-    ],
-  },
-  {
-    id: "fisher",
-    name: "Philip Fisher",
-    tagline: "Empresas excecionais de crescimento e concentração em líderes.",
-    weights: [
-      { key: "focusQuality", label: "Concentração em líderes", weight: 40 },
-      { key: "sectorSpread", label: "Diversificação por indústrias", weight: 30 },
-      { key: "lowSpec", label: "Zero apostas puramente especulativas", weight: 30 },
-    ],
-  },
-  {
-    id: "bogle",
-    name: "John Bogle",
-    tagline: "Custos baixos, fundos de índice amplos e simplicidade.",
-    weights: [
-      { key: "costs", label: "Custos e estrutura de fundos", weight: 35 },
-      { key: "broad", label: "Exposição a índices amplos", weight: 30 },
-      { key: "simplicity", label: "Simplicidade da carteira", weight: 20 },
-      { key: "lowSpec", label: "Baixa especulação", weight: 15 },
-    ],
-  },
-  {
-    id: "swensen",
-    name: "David Swensen",
-    tagline: "Alocação diversificada entre classes de ativos e reequilíbrio.",
-    weights: [
-      { key: "multiAsset", label: "Diversificação multicalasse", weight: 35 },
-      { key: "broad", label: "Núcleo em ativos globais", weight: 25 },
-      { key: "costs", label: "Eficiência de custos", weight: 20 },
-      { key: "lowSpec", label: "Disciplina institucional", weight: 20 },
-    ],
-  },
-  {
-    id: "bernstein",
-    name: "William Bernstein",
-    tagline: "Controlo de risco, obrigações estabilizadoras e custos baixos.",
-    weights: [
-      { key: "riskBalance", label: "Proteção e obrigações", weight: 35 },
-      { key: "diversification", label: "Diversificação global", weight: 30 },
-      { key: "costs", label: "Custos contidos", weight: 20 },
-      { key: "simplicity", label: "Simplicidade", weight: 15 },
-    ],
-  },
-];
-
 let quotes = {};
 let watchlist = JSON.parse(localStorage.getItem("aa_watchlist_v7") || "null") || ["RELIANCE.NS", "GALP.LS", "NVDA", "PETR4.SA"];
 let recent = JSON.parse(localStorage.getItem("aa_recent_v1") || "null") || [];
@@ -123,43 +45,30 @@ let profile = "HDL";
 let overrides = {};
 let footer = "HDL";
 
-let portfolio = JSON.parse(localStorage.getItem("aa_portfolio_all_v1") || "[]");
-let selectedPortfolioAnalyst = localStorage.getItem("aa_portfolio_analyst_all_v1") || "buffett";
-let selectedPortfolioChartTab = localStorage.getItem("aa_portfolio_chart_tab_v1") || "assets";
-let activeGicsSectorBubble = null;
-let pendingPortfolioAsset = null;
-let portfolioSearchTimeout = null;
-let searchTimeout = null;
-
 function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  return String(value)
+    .replace(/&/g, "\u0026amp;")
+    .replace(/</g, "\u0026lt;")
+    .replace(/>/g, "\u0026gt;")
+    .replace(/"/g, "\u0026quot;")
+    .replace(/'/g, "\u0026#39;");
 }
-
 function money(n) {
   if (n == null || !Number.isFinite(n)) return "—";
   return n.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-
 function pct(n) {
   if (n == null || !Number.isFinite(n)) return "—";
   const sign = n > 0 ? "+" : "";
   return sign + n.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
 }
-
 function tone(n) {
   if (n == null) return "";
-  return n >= 0 ? "text-emerald-400" : "text-red-400";
+  return n >= 0 ? "positive" : "negative";
 }
-
 function peOk(pe, max) {
   return pe != null && pe > 0 && pe < max;
 }
-
 function fmtRet(v) {
   return v == null ? "n/d" : pct(v);
 }
@@ -253,11 +162,6 @@ async function refresh(symbols) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  injectFooter();
-  renderScreenerTable();
-  renderWatchlistTable();
-  renderPortfolio();
-
   const portfolioTickers = portfolio.map((p) => p.ticker);
   refresh([...screenerTickers(), ...watchlist, ...portfolioTickers]).catch(() => {
     const err = document.getElementById("loadError");
@@ -266,23 +170,16 @@ document.addEventListener("DOMContentLoaded", () => {
       err.classList.remove("hidden");
     }
   });
-
   setInterval(() => {
     if (document.hidden) return;
     const pTickers = portfolio.map((p) => p.ticker);
     refresh([...screenerTickers(), ...watchlist, ...pTickers]).catch(() => {});
   }, 30000);
+  injectFooter();
+  renderPortfolio();
 });
 
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#searchInput") && !e.target.closest("#searchResultsDropdown")) {
-    const dd = document.getElementById("searchResultsDropdown");
-    if (dd) dd.classList.add("hidden");
-  }
-  if (!e.target.closest("#portfolioSearchInput") && !e.target.closest("#portfolioSearchDropdown")) {
-    const pdd = document.getElementById("portfolioSearchDropdown");
-    if (pdd) pdd.classList.add("hidden");
-  }
   if (!e.target.closest("[data-gics-bubble-wrap]")) {
     if (activeGicsSectorBubble !== null) {
       activeGicsSectorBubble = null;
@@ -291,6 +188,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
+let searchTimeout;
 function handleSearchInput(e) {
   clearTimeout(searchTimeout);
   const query = e.target.value.trim();
@@ -300,24 +198,20 @@ function handleSearchInput(e) {
     return;
   }
   searchTimeout = setTimeout(async () => {
-    try {
-      const res = await fetch("/api/search?q=" + encodeURIComponent(query));
-      const data = await res.json();
-      if (!Array.isArray(data) || !data.length) {
-        dropdown.classList.add("hidden");
-        return;
-      }
-      dropdown.innerHTML = data
-        .filter((item) => /^[A-Z0-9.^=-]{1,24}$/i.test(item.symbol))
-        .map(
-          (item) =>
-            `<button type="button" onclick="selectStock('${esc(item.symbol)}')" class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between border-b border-zinc-800"><div><span class="font-bold text-white text-sm">${esc(item.symbol)}</span><span class="text-xs text-zinc-400 block">${esc(item.name)}</span></div><span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span></button>`,
-        )
-        .join("");
-      dropdown.classList.remove("hidden");
-    } catch {
+    const res = await fetch("/api/search?q=" + encodeURIComponent(query));
+    const data = await res.json();
+    if (!data.length) {
       dropdown.classList.add("hidden");
+      return;
     }
+    dropdown.innerHTML = data
+      .filter((item) => /^[A-Z0-9.^=-]{1,24}$/i.test(item.symbol))
+      .map(
+        (item) =>
+          `<button type="button" onclick="selectStock('${esc(item.symbol)}')" class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between border-b border-zinc-800"><div><span class="font-bold text-white text-sm">${esc(item.symbol)}</span><span class="text-xs text-zinc-400 block">${esc(item.name)}</span></div><span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span></button>`,
+      )
+      .join("");
+    dropdown.classList.remove("hidden");
   }, 280);
 }
 
@@ -397,24 +291,23 @@ function toggleWatchlist(ticker) {
 function signalCell(stock) {
   const used = overrides[stock.ticker] || profile;
   const signal = evaluateSignal(stock, used);
-  return `<div class="space-y-1"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${signal.pass ? "badge-pass" : "badge-fail"}" title="${esc(signal.detail)}">${esc(signal.text)}</span><div class="text-[10px] text-zinc-400 max-w-[220px]">${esc(signal.detail)}</div><select onchange="changeStockAnalyst('${esc(stock.ticker)}', this.value)" class="bg-black border border-zinc-700 text-[10px] text-zinc-200 rounded px-1 py-0.5 focus:outline-none focus:border-red-600">${PROFILES.map((p) => `<option value="${p}" ${used === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>`;
+  return `<div class="space-y-1"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${signal.pass ? "badge-pass" : "badge-fail"}" title="${signal.detail}">${signal.text}</span><div class="text-[10px] text-zinc-400 max-w-[220px]">${signal.detail}</div><select onchange="changeStockAnalyst('${stock.ticker}', this.value)" class="bg-black border border-zinc-700 text-[10px] text-zinc-200 rounded px-1 py-0.5 focus:outline-none focus:border-red-600">${PROFILES.map((p) => `<option value="${p}" ${used === p ? "selected" : ""}>${p}</option>`).join("")}</select></div>`;
 }
 
 function renderScreenerTable() {
   const tbody = document.getElementById("screenerTableBody");
-  if (!tbody) return;
   tbody.innerHTML = screenerTickers()
     .map((ticker) => {
       const stock = quotes[ticker];
-      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="10">${esc(ticker)} · a carregar</td></tr>`;
+      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="10">${ticker} · a carregar</td></tr>`;
       const starred = watchlist.includes(ticker);
       return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
-        <td class="p-3 text-center"><button onclick="toggleWatchlist('${esc(ticker)}')" class="text-lg ${starred ? "text-amber-400" : "text-zinc-600 hover:text-amber-300"}">★</button></td>
-        <td class="p-3 font-bold text-white">${esc(stock.ticker)}<span class="block text-xs font-normal text-zinc-400">${esc(stock.name)}</span></td>
-        <td class="p-3 text-xs text-zinc-300">${esc(stock.market)}</td>
-        <td class="p-3 text-xs text-rose-400">${esc(stock.sector)}</td>
+        <td class="p-3 text-center"><button onclick="toggleWatchlist('${ticker}')" class="text-lg ${starred ? "text-amber-400" : "text-zinc-600 hover:text-amber-300"}">★</button></td>
+        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-zinc-400">${stock.name}</span></td>
+        <td class="p-3 text-xs text-zinc-300">${stock.market}</td>
+        <td class="p-3 text-xs text-rose-400">${stock.sector}</td>
         <td class="p-3 font-semibold text-emerald-400">€${money(stock.price)}</td>
-        <td class="p-3 text-xs text-zinc-400">${money(stock.origPrice)} ${esc(stock.origCurrency)}</td>
+        <td class="p-3 text-xs text-zinc-400">${money(stock.origPrice)} ${stock.origCurrency}</td>
         <td class="p-3 font-bold ${tone(stock.ret1D)}">${pct(stock.ret1D)}</td>
         <td class="p-3">${peHtml(stock)}</td>
         <td class="p-3">${spark(stock.spark)}</td>
@@ -428,9 +321,7 @@ function renderWatchlistTable() {
   const tbody = document.getElementById("watchlistTableBody");
   const empty = document.getElementById("watchlistEmptyState");
   const wrap = document.getElementById("watchlistTableWrapper");
-  const badge = document.getElementById("watchlistCountBadge");
-  if (badge) badge.textContent = watchlist.length;
-  if (!tbody || !empty || !wrap) return;
+  document.getElementById("watchlistCountBadge").textContent = watchlist.length;
   if (!watchlist.length) {
     empty.classList.remove("hidden");
     wrap.classList.add("hidden");
@@ -442,10 +333,10 @@ function renderWatchlistTable() {
   tbody.innerHTML = watchlist
     .map((ticker) => {
       const stock = quotes[ticker];
-      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="12">${esc(ticker)} · a carregar</td></tr>`;
+      if (!stock) return `<tr><td class="p-3 text-zinc-500" colspan="12">${ticker} · a carregar</td></tr>`;
       return `<tr class="hover:bg-red-950/25 border-b border-zinc-900">
-        <td class="p-3"><button onclick="toggleWatchlist('${esc(ticker)}')" class="text-amber-400">★</button></td>
-        <td class="p-3 font-bold text-white">${esc(stock.ticker)}<span class="block text-xs font-normal text-zinc-400">${esc(stock.name)}</span></td>
+        <td class="p-3"><button onclick="toggleWatchlist('${ticker}')" class="text-amber-400">★</button></td>
+        <td class="p-3 font-bold text-white">${stock.ticker}<span class="block text-xs font-normal text-zinc-400">${stock.name}</span></td>
         <td class="p-3 text-emerald-400">€${money(stock.price)}</td>
         <td class="p-3">${peHtml(stock)}</td>
         <td class="p-3 text-xs ${tone(stock.ret1D)}">${pct(stock.ret1D)}</td>
@@ -462,18 +353,15 @@ function renderWatchlistTable() {
 }
 
 function injectFooter() {
-  const html = `<div class="card p-4"><h3 class="text-xs font-bold text-rose-300/90 uppercase mb-3">Modelos</h3><div class="flex flex-wrap gap-2 mb-3">${PROFILES.map((p) => `<button onclick="selectFooter('${p}')" class="px-3 py-2 rounded-lg text-xs font-bold border transition ${footer === p ? "bg-red-800 border-red-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-red-900"}">${p}</button>`).join("")}</div><p id="footerCopy" class="text-xs text-zinc-300">${esc(COPY[footer])}</p></div>`;
+  const html = `<div class="card p-4"><h3 class="text-xs font-bold text-rose-300/90 uppercase mb-3">Modelos</h3><div class="flex flex-wrap gap-2 mb-3">${PROFILES.map((p) => `<button onclick="selectFooter('${p}')" class="px-3 py-2 rounded-lg text-xs font-bold border transition ${footer === p ? "bg-red-800 border-red-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-red-900"}">${p}</button>`).join("")}</div><p id="footerCopy" class="text-xs text-zinc-300">${COPY[footer]}</p></div>`;
   document.querySelectorAll(".analyst-footer-bar").forEach((el) => el.remove());
   for (const id of ["tabScreener", "tabWatchlist"]) {
-    const target = document.getElementById(id);
-    if (!target) continue;
     const div = document.createElement("div");
     div.className = "analyst-footer-bar";
     div.innerHTML = html;
-    target.appendChild(div);
+    document.getElementById(id).appendChild(div);
   }
 }
-
 function selectFooter(p) {
   footer = p;
   injectFooter();
@@ -482,6 +370,91 @@ function selectFooter(p) {
 /* ============================================================================
    SEPARADOR PORTEFÓLIO — SETORES GICS, GRÁFICOS CIRCULARES E ANALISTAS
    ============================================================================ */
+
+const ASSET_TYPES = [
+  { id: "stock", label: "Ação individual", isStock: true, isEtf: false },
+  { id: "etf_broad", label: "ETF de ações", isStock: false, isEtf: true },
+  { id: "etf_bond", label: "ETF de obrigações", isStock: false, isEtf: true },
+  { id: "etf_thematic", label: "ETF temático / setorial", isStock: false, isEtf: true },
+  { id: "etf_gold", label: "ETC Ouro / matérias-primas", isStock: false, isEtf: true },
+  { id: "crypto", label: "Cripto / especulativo", isStock: false, isEtf: false },
+  { id: "cash", label: "Liquidez / mercado monetário", isStock: false, isEtf: false },
+];
+
+const PORTFOLIO_ANALYSTS = [
+  {
+    id: "buffett",
+    name: "Warren Buffett",
+    tagline: "Qualidade, vantagens competitivas (moats) e múltiplos P/E comportáveis.",
+    weights: [
+      { key: "qualityConcentration", label: "Foco e peso das empresas", weight: 35 },
+      { key: "valuationPe", label: "Rácio P/E comportável", weight: 25 },
+      { key: "sectorSpread", label: "Diversificação setorial", weight: 25 },
+      { key: "lowSpec", label: "Ausência de especulação", weight: 15 },
+    ],
+  },
+  {
+    id: "lynch",
+    name: "Peter Lynch",
+    tagline: "GARP, portefólio equilibrado (6 a 15 posições) e crescimento.",
+    weights: [
+      { key: "sweetSpotCount", label: "Número ideal de posições (6-15)", weight: 35 },
+      { key: "noDominantConcentration", label: "Equilíbrio de pesos", weight: 30 },
+      { key: "growthPotential", label: "Potencial de mercado", weight: 20 },
+      { key: "lowSpec", label: "Controlo de risco", weight: 15 },
+    ],
+  },
+  {
+    id: "fisher",
+    name: "Philip Fisher",
+    tagline: "Empresas excecionais de crescimento e concentração em líderes.",
+    weights: [
+      { key: "focusQuality", label: "Concentração em líderes", weight: 40 },
+      { key: "sectorSpread", label: "Diversificação por indústrias", weight: 30 },
+      { key: "lowSpec", label: "Zero apostas puramente especulativas", weight: 30 },
+    ],
+  },
+  {
+    id: "bogle",
+    name: "John Bogle",
+    tagline: "Custos baixos, fundos de índice amplos e simplicidade.",
+    weights: [
+      { key: "costs", label: "Custos e estrutura de fundos", weight: 35 },
+      { key: "broad", label: "Exposição a índices amplos", weight: 30 },
+      { key: "simplicity", label: "Simplicidade da carteira", weight: 20 },
+      { key: "lowSpec", label: "Baixa especulação", weight: 15 },
+    ],
+  },
+  {
+    id: "swensen",
+    name: "David Swensen",
+    tagline: "Alocação diversificada entre classes de ativos e reequilíbrio.",
+    weights: [
+      { key: "multiAsset", label: "Diversificação multicalasse", weight: 35 },
+      { key: "broad", label: "Núcleo em ativos globais", weight: 25 },
+      { key: "costs", label: "Eficiência de custos", weight: 20 },
+      { key: "lowSpec", label: "Disciplina institucional", weight: 20 },
+    ],
+  },
+  {
+    id: "bernstein",
+    name: "William Bernstein",
+    tagline: "Controlo de risco, obrigações estabilizadoras e custos baixos.",
+    weights: [
+      { key: "riskBalance", label: "Proteção e obrigações", weight: 35 },
+      { key: "diversification", label: "Diversificação global", weight: 30 },
+      { key: "costs", label: "Custos contidos", weight: 20 },
+      { key: "simplicity", label: "Simplicidade", weight: 15 },
+    ],
+  },
+];
+
+let portfolio = JSON.parse(localStorage.getItem("aa_portfolio_all_v1") || "[]");
+let selectedPortfolioAnalyst = localStorage.getItem("aa_portfolio_analyst_all_v1") || "buffett";
+let selectedPortfolioChartTab = localStorage.getItem("aa_portfolio_chart_tab_v1") || "assets";
+let activeGicsSectorBubble = null;
+let pendingPortfolioAsset = null;
+let portfolioSearchTimeout = null;
 
 function savePortfolio() {
   localStorage.setItem("aa_portfolio_all_v1", JSON.stringify(portfolio));
@@ -517,29 +490,27 @@ function handlePortfolioSearchInput(e) {
     try {
       const res = await fetch("/api/search?q=" + encodeURIComponent(query));
       const data = await res.json();
-      if (!Array.isArray(data) || !data.length) {
+      if (!data.length) {
         dropdown.classList.add("hidden");
         return;
       }
       dropdown.innerHTML = data
         .filter((item) => /^[A-Z0-9.^=-]{1,24}$/i.test(item.symbol))
-        .map((item) => {
-          const payload = esc(
-            JSON.stringify({
+        .map(
+          (item) =>
+            `<button type="button" onclick='selectPortfolioCandidate(${JSON.stringify({
               symbol: item.symbol,
               name: item.name,
               exch: item.exch || "",
               type: item.type || "",
-            }),
-          );
-          return `<button type="button" onclick='selectPortfolioCandidate(${payload})' class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between items-center border-b border-zinc-800">
-            <div>
-              <span class="font-bold text-white text-sm">${esc(item.symbol)}</span>
-              <span class="text-xs text-zinc-400 block">${esc(item.name)}</span>
-            </div>
-            <span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span>
-          </button>`;
-        })
+            }).replace(/'/g, "&#39;")})' class="w-full text-left p-3 hover:bg-red-950/50 cursor-pointer flex justify-between items-center border-b border-zinc-800">
+              <div>
+                <span class="font-bold text-white text-sm">${esc(item.symbol)}</span>
+                <span class="text-xs text-zinc-400 block">${esc(item.name)}</span>
+              </div>
+              <span class="text-[10px] bg-red-950 text-rose-300 border border-red-800/60 px-2 py-1 rounded">${esc(item.exch)}</span>
+            </button>`,
+        )
         .join("");
       dropdown.classList.remove("hidden");
     } catch {
@@ -565,14 +536,12 @@ async function addPortfolioPosition() {
 
   if (!rawQuery) {
     feedback.textContent = "Procura primeiro um ativo (nome, ticker ou ISIN).";
-    feedback.className = "text-xs text-amber-400";
-    feedback.classList.remove("hidden");
+    feedback.className = "text-sm text-amber-400";
     return;
   }
   if (!Number.isFinite(sharesVal) || sharesVal <= 0) {
     feedback.textContent = "Indica um número de ações/unidades válido (ex.: 10 ou 1.5).";
-    feedback.className = "text-xs text-amber-400";
-    feedback.classList.remove("hidden");
+    feedback.className = "text-sm text-amber-400";
     sharesInput.focus();
     return;
   }
@@ -582,7 +551,7 @@ async function addPortfolioPosition() {
     try {
       const res = await fetch("/api/search?q=" + encodeURIComponent(rawQuery));
       const data = await res.json();
-      if (Array.isArray(data) && data.length) {
+      if (data && data.length) {
         candidate = data[0];
       }
     } catch {}
@@ -590,8 +559,7 @@ async function addPortfolioPosition() {
 
   if (!candidate) {
     feedback.textContent = "Não foi encontrado nenhum ativo com essa pesquisa.";
-    feedback.className = "text-xs text-red-400";
-    feedback.classList.remove("hidden");
+    feedback.className = "text-sm text-red-400";
     return;
   }
 
@@ -624,8 +592,7 @@ async function addPortfolioPosition() {
   document.getElementById("portfolioSearchDropdown").classList.add("hidden");
 
   feedback.textContent = `Adicionado/Atualizado: ${finalName}.`;
-  feedback.className = "text-xs text-zinc-300";
-  feedback.classList.remove("hidden");
+  feedback.className = "text-sm text-zinc-300";
 
   await refresh([symbolUpper]);
 }
@@ -730,6 +697,13 @@ function computeUnifiedPortfolioMetrics() {
         price,
         gicsSector,
         pe,
+        peLive: Boolean(q && q.peLive),
+        peMethod: q ? q.peMethod : null,
+        eps: q ? q.eps : null,
+        epsAsOf: q ? q.epsAsOf : null,
+        peAsOf: q ? q.peAsOf : null,
+        origPrice: q ? q.origPrice : null,
+        origCurrency: q ? q.origCurrency : "",
         value,
       };
     })
@@ -752,7 +726,8 @@ function computeUnifiedPortfolioMetrics() {
   let peWeightTotal = 0;
 
   for (const p of processedPositions) {
-    const wPct = total > 0 ? (p.value / total) * 100 : 0;
+    const w = total > 0 ? p.value / total : 0;
+    const wPct = w * 100;
     if (p.type === "etf_broad") broadWeight += wPct;
     else if (p.type === "etf_bond" || p.type === "cash") bondWeight += wPct;
     else if (p.type === "crypto") specValue += p.value;
@@ -1066,7 +1041,7 @@ function renderPortfolio() {
   const wrap = document.getElementById("portfolioTableWrapper");
   const analystsSection = document.getElementById("portfolioAnalystsSection");
 
-  if (!tbody || !empty || !wrap || !analystsSection) return;
+  if (!tbody) return;
 
   if (!portfolio.length) {
     empty.classList.remove("hidden");
@@ -1074,8 +1049,7 @@ function renderPortfolio() {
     analystsSection.classList.add("hidden");
     renderPortfolioCharts(0, 0, []);
     tbody.innerHTML = "";
-    const totalEl = document.getElementById("portfolioTotalValue");
-    if (totalEl) totalEl.textContent = "0,00 €";
+    document.getElementById("portfolioTotalValue").textContent = "0,00 €";
     return;
   }
 
@@ -1085,8 +1059,12 @@ function renderPortfolio() {
 
   const { total, stockTotalValue, processedPositions, metrics } = computeUnifiedPortfolioMetrics();
 
-  const totalEl = document.getElementById("portfolioTotalValue");
-  if (totalEl) totalEl.textContent = `${money(total)} €`;
+  document.getElementById("portfolioTotalValue").textContent = `${money(total)} €`;
+
+  const missingTickers = portfolio.filter((p) => !quotes[p.ticker]).map((p) => p.ticker);
+  if (missingTickers.length > 0) {
+    refresh(missingTickers);
+  }
 
   tbody.innerHTML = processedPositions
     .map((pos) => {
@@ -1127,7 +1105,7 @@ function renderPortfolio() {
             type="number"
             step="any"
             min="0"
-            value="${esc(pos.shares)}"
+            value="${pos.shares}"
             onchange="updatePositionShares('${posIdEsc}', this.value)"
             class="w-28 bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-600"
           >
@@ -1136,6 +1114,7 @@ function renderPortfolio() {
         <td class="p-3 font-bold text-white">
           ${weightPct.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
         </td>
+        <td class="p-3">${peHtml(pos)}</td>
         <td class="p-3 text-right">
           <button
             type="button"
@@ -1153,9 +1132,6 @@ function renderPortfolio() {
   if (!metrics) return;
 
   const cardsContainer = document.getElementById("portfolioAnalystCards");
-  const detailContainer = document.getElementById("portfolioAnalystDetail");
-  if (!cardsContainer || !detailContainer) return;
-
   const evaluations = {};
 
   cardsContainer.innerHTML = PORTFOLIO_ANALYSTS.map((analyst) => {
@@ -1185,6 +1161,7 @@ function renderPortfolio() {
     PORTFOLIO_ANALYSTS.find((a) => a.id === selectedPortfolioAnalyst) || PORTFOLIO_ANALYSTS[0];
   const activeEval = evaluations[activeAnalyst.id];
 
+  const detailContainer = document.getElementById("portfolioAnalystDetail");
   detailContainer.innerHTML = `
     <div class="flex items-center gap-4 pt-2">
       <div class="flex items-baseline">

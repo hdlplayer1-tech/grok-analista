@@ -184,6 +184,7 @@
                 <th class="p-3">Setor (GICS)</th>
                 <th class="p-3">N.º de Ações</th>
                 <th class="p-3">Peso</th>
+                <th class="p-3">P/E</th>
                 <th class="p-3 text-right">Ação</th>
               </tr>
             </thead>
@@ -203,4 +204,36 @@
             <button type="button" id="chartTabAssets" onclick="setPortfolioChartTab('assets')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-red-800 text-white border border-red-600/70 shadow">
               Ativos no Portefólio
             </button>
-            <button type="button" id="chartTabStocks" onclick="setPortfolioChartTab('stocks')" class="px-3 py-1
+            <button type="button" id="chartTabStocks" onclick="setPortfolioChartTab('stocks')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:border-red-900">
+              Ações Individuais
+            </button>
+            <button type="button" id="chartTabGics" onclick="setPortfolioChartTab('gics')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-zinc-900 text-zinc-300 border border-zinc-800 hover:text-white hover:border-red-900">
+              Setores GICS
+            </button>
+          </div>
+        </div>
+
+        <div id="portfolioChartContent" class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center"></div>
+      </div>
+
+      <!-- Secção de Avaliação por Analistas -->
+      <div id="portfolioAnalystsSection" class="card p-6 space-y-6 hidden shadow-xl">
+        <div>
+          <h2 class="text-sm font-bold text-white uppercase tracking-wider mb-1">Avaliação dos Analistas de Portefólio</h2>
+          <p class="text-xs text-zinc-400">Clica num analista para ver a auditoria detalhada da tua alocação atual</p>
+        </div>
+
+        <!-- Grelha com os 6 Analistas -->
+        <div id="portfolioAnalystCards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3"></div>
+
+        <!-- Painel de Detalhe do Analista Selecionado -->
+        <div id="portfolioAnalystDetail" class="card p-6 bg-black/75 border-red-950/70 space-y-6"></div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
