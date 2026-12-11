@@ -103,7 +103,51 @@ function lastPoint(series) {
   return null;
 }
 
-async function loadFundamentals(symbol) {
+function rawNum(obj) {
+  if (obj == null) return null;
+  if (typeof obj === "number" && Number.isFinite(obj)) return obj;
+  if (typeof obj?.raw === "number" && Number.isFinite(obj.raw)) return obj.raw;
+  if (typeof obj?.fmt === "string") {
+    const n = parseFloat(obj.fmt.replace(/,/g, ""));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+async function loadFundamentalsFromQuoteSummary(symbol) {
+  const url =
+    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
+    `?modules=defaultKeyStatistics,summaryDetail,financialData`;
+  const json = await fetchJson(url);
+  const result = json.quoteSummary?.result?.[0];
+  if (!result) throw new Error("sem quoteSummary");
+  const dks = result.defaultKeyStatistics ?? {};
+  const sd = result.summaryDetail ?? {};
+  const fd = result.financialData ?? {};
+
+  const eps =
+    rawNum(dks.trailingEps) ??
+    rawNum(fd.trailingEps) ??
+    rawNum(dks.epsTrailingTwelveMonths) ??
+    null;
+  const peReported =
+    rawNum(sd.trailingPE) ??
+    rawNum(dks.trailingPE) ??
+    rawNum(fd.trailingPE) ??
+    rawNum(sd.forwardPE) ??
+    rawNum(dks.forwardPE) ??
+    null;
+  const ter = rawNum(dks.annualReportExpenseRatio);
+  return {
+    eps,
+    epsAsOf: null,
+    peReported: peReported != null && peReported > 0 ? peReported : null,
+    peAsOf: null,
+    ter: ter != null && ter > 0 ? Math.round(ter * 10000) / 100 : null,
+  };
+}
+
+async function loadFundamentalsFromTimeseries(symbol) {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 800 * 24 * 3600;
   const url =
@@ -140,6 +184,24 @@ async function loadFundamentals(symbol) {
     }
   }
   return { eps, epsAsOf, peReported, peAsOf, ter };
+}
+
+async function loadFundamentals(symbol) {
+  // 1) quoteSummary é mais estável para P/E e EPS
+  try {
+    const qs = await loadFundamentalsFromQuoteSummary(symbol);
+    if (qs.peReported != null || qs.eps != null) return qs;
+  } catch (err) {
+    console.error(`[fund:quoteSummary] ${symbol}`, err instanceof Error ? err.message : err);
+  }
+
+  // 2) fallback para timeseries
+  try {
+    return await loadFundamentalsFromTimeseries(symbol);
+  } catch (err) {
+    console.error(`[fund:timeseries] ${symbol}`, err instanceof Error ? err.message : err);
+    return { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+  }
 }
 
 function utcDate(ts) {

@@ -141,13 +141,66 @@ function screenerTickers() {
   return recent.length ? recent.slice(0, 10) : BASE.slice();
 }
 
+function normalizeQuote(quote) {
+  if (!quote || !quote.ticker) return quote;
+
+  const num = (v) => {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : parseFloat(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+
+  quote.price = num(quote.price) ?? quote.price;
+  quote.origPrice = num(quote.origPrice) ?? quote.origPrice;
+  quote.pe = num(quote.pe) ?? quote.pe;
+  quote.eps = num(quote.eps) ?? quote.eps;
+  quote.ret1D = num(quote.ret1D) ?? quote.ret1D;
+  quote.ret1W = num(quote.ret1W) ?? quote.ret1W;
+  quote.ret1M = num(quote.ret1M) ?? quote.ret1M;
+  quote.ret1Y = num(quote.ret1Y) ?? quote.ret1Y;
+  quote.ret3Y = num(quote.ret3Y) ?? quote.ret3Y;
+  quote.ret5Y = num(quote.ret5Y) ?? quote.ret5Y;
+  quote.retYTD = num(quote.retYTD) ?? quote.retYTD;
+
+  // Calcular P/E = preço ÷ EPS quando o backend não envia pe
+  const peInvalid = quote.pe == null || !Number.isFinite(quote.pe) || quote.pe <= 0;
+  const epsOk = quote.eps != null && Number.isFinite(quote.eps) && quote.eps > 0;
+  if (peInvalid && epsOk) {
+    const priceForPe =
+      quote.origPrice != null && Number.isFinite(quote.origPrice) && quote.origPrice > 0
+        ? quote.origPrice
+        : quote.price != null && Number.isFinite(quote.price) && quote.price > 0
+          ? quote.price
+          : null;
+    if (priceForPe != null) {
+      quote.pe = priceForPe / quote.eps;
+      quote.peLive = true;
+      quote.peMethod = "eps";
+    }
+  }
+
+  // Fallback para nomes alternativos de APIs (Yahoo, etc.)
+  if (quote.pe == null || !Number.isFinite(quote.pe) || quote.pe <= 0) {
+    const alt = num(quote.trailingPE) ?? num(quote.trailingPe) ?? num(quote.forwardPE) ?? num(quote.peRatio);
+    if (alt != null && alt > 0) {
+      quote.pe = alt;
+      quote.peLive = Boolean(quote.peLive);
+    }
+  }
+
+  return quote;
+}
+
 async function refresh(symbols) {
   const unique = [...new Set(symbols.map((s) => s.toUpperCase()))];
   if (!unique.length) return;
   const res = await fetch("/api/quote?symbols=" + encodeURIComponent(unique.join(",")));
   if (!res.ok) throw new Error("falha");
   const body = await res.json();
-  for (const quote of body.quotes || []) quotes[quote.ticker] = quote;
+  for (const quote of body.quotes || []) {
+    const normalized = normalizeQuote(quote);
+    quotes[normalized.ticker] = normalized;
+  }
   const missing = (body.errors || []).map((e) => e.symbol);
   const err = document.getElementById("loadError");
   if (err) {
