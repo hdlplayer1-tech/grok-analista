@@ -51,11 +51,72 @@ function cached(key, ttl, fn) {
   return promise;
 }
 
-async function fetchJson(url) {
-  const res = await fetch(url, {
-    headers: { "User-Agent": UA, Accept: "application/json" },
-    signal: AbortSignal.timeout(12_000),
+/** Yahoo Finance exige cookie A3 + crumb em vários endpoints (quoteSummary, etc.). */
+let yahooSession = { cookie: "", crumb: "", exp: 0 };
+let yahooSessionPromise = null;
+
+async function refreshYahooSession() {
+  const res = await fetch("https://fc.yahoo.com", {
+    headers: { "User-Agent": UA },
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
   });
+  const cookies = (res.headers.getSetCookie?.() || [])
+    .map((c) => c.split(";")[0])
+    .filter(Boolean);
+  if (!cookies.length) {
+    const sc = res.headers.get("set-cookie");
+    if (sc) cookies.push(sc.split(";")[0]);
+  }
+  if (!cookies.length) throw new Error("Yahoo: sem cookie de sessão");
+  const cookie = cookies.join("; ");
+  const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
+    headers: { "User-Agent": UA, Cookie: cookie, Accept: "*/*" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  const crumb = (await crumbRes.text()).trim();
+  if (!crumbRes.ok || !crumb || crumb.length > 80 || crumb.startsWith("{")) {
+    throw new Error(`Yahoo: crumb inválido (${crumbRes.status})`);
+  }
+  yahooSession = { cookie, crumb, exp: Date.now() + 45 * 60 * 1000 };
+  return yahooSession;
+}
+
+async function getYahooSession(force = false) {
+  if (!force && yahooSession.crumb && yahooSession.exp > Date.now()) return yahooSession;
+  if (!force && yahooSessionPromise) return yahooSessionPromise;
+  yahooSessionPromise = refreshYahooSession()
+    .catch((err) => {
+      yahooSession = { cookie: "", crumb: "", exp: 0 };
+      throw err;
+    })
+    .finally(() => {
+      yahooSessionPromise = null;
+    });
+  return yahooSessionPromise;
+}
+
+function withCrumb(url, crumb) {
+  if (!crumb) return url;
+  return url.includes("?") ? `${url}&crumb=${encodeURIComponent(crumb)}` : `${url}?crumb=${encodeURIComponent(crumb)}`;
+}
+
+async function fetchJson(url, { auth = false } = {}) {
+  const headers = { "User-Agent": UA, Accept: "application/json" };
+  let session = null;
+  if (auth) {
+    session = await getYahooSession();
+    headers.Cookie = session.cookie;
+    url = withCrumb(url, session.crumb);
+  }
+  let res = await fetch(url, { headers, signal: AbortSignal.timeout(12_000) });
+  if (auth && (res.status === 401 || res.status === 403)) {
+    session = await getYahooSession(true);
+    headers.Cookie = session.cookie;
+    const bare = url.replace(/([?&])crumb=[^&]*/g, "").replace(/\?&/, "?").replace(/[?&]$/, "");
+    url = withCrumb(bare, session.crumb);
+    res = await fetch(url, { headers, signal: AbortSignal.timeout(12_000) });
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -118,7 +179,7 @@ async function loadFundamentalsFromQuoteSummary(symbol) {
   const url =
     `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
     `?modules=defaultKeyStatistics,summaryDetail,financialData`;
-  const json = await fetchJson(url);
+  const json = await fetchJson(url, { auth: true });
   const result = json.quoteSummary?.result?.[0];
   if (!result) throw new Error("sem quoteSummary");
   const dks = result.defaultKeyStatistics ?? {};
@@ -153,7 +214,7 @@ async function loadFundamentalsFromTimeseries(symbol) {
   const url =
     `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}` +
     `?symbol=${encodeURIComponent(symbol)}&type=trailingDilutedEPS,trailingPeRatio,annualReportExpenseRatio&period1=${start}&period2=${now}`;
-  const json = await fetchJson(url);
+  const json = await fetchJson(url, { auth: true });
   const rows = json.timeseries?.result ?? [];
   let eps = null;
   let epsAsOf = null;
