@@ -47,47 +47,70 @@ function cached(key, ttl, fn) {
       cache.delete(pendKey);
       throw error;
     });
-  cache.set(pendKey, { exp: Date.now() + 8_000, val: promise });
+  cache.set(pendKey, { exp: Date.now() + 40_000, val: promise });
   return promise;
 }
 
-/** Yahoo Finance exige cookie A3 + crumb em vários endpoints (quoteSummary, etc.). */
+const YH_HOSTS = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
+
+/** Yahoo Finance exige cookie + crumb em vários endpoints (quoteSummary, quote). */
 let yahooSession = { cookie: "", crumb: "", exp: 0 };
 let yahooSessionPromise = null;
+let yahooSessionFailUntil = 0;
 
-async function refreshYahooSession() {
-  const res = await fetch("https://fc.yahoo.com", {
-    headers: { "User-Agent": UA },
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  });
-  const cookies = (res.headers.getSetCookie?.() || [])
-    .map((c) => c.split(";")[0])
-    .filter(Boolean);
+function extractCookies(res) {
+  const cookies = (res.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).filter(Boolean);
   if (!cookies.length) {
     const sc = res.headers.get("set-cookie");
     if (sc) cookies.push(sc.split(";")[0]);
   }
-  if (!cookies.length) throw new Error("Yahoo: sem cookie de sessão");
-  const cookie = cookies.join("; ");
-  const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
-    headers: { "User-Agent": UA, Cookie: cookie, Accept: "*/*" },
-    signal: AbortSignal.timeout(10_000),
-  });
-  const crumb = (await crumbRes.text()).trim();
-  if (!crumbRes.ok || !crumb || crumb.length > 80 || crumb.startsWith("{")) {
-    throw new Error(`Yahoo: crumb inválido (${crumbRes.status})`);
+  return cookies;
+}
+
+async function refreshYahooSession() {
+  let lastErr = new Error("Yahoo: sem sessão");
+  const seeds = ["https://fc.yahoo.com", "https://finance.yahoo.com/quote/AAPL"];
+  for (const seed of seeds) {
+    try {
+      const res = await fetch(seed, {
+        headers: { "User-Agent": UA, Accept: "text/html,*/*" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      const cookies = extractCookies(res);
+      if (!cookies.length) throw new Error(`Yahoo: sem cookie (${seed} -> ${res.status})`);
+      const cookie = cookies.join("; ");
+      for (const host of YH_HOSTS) {
+        try {
+          const crumbRes = await fetch(`https://${host}/v1/test/getcrumb`, {
+            headers: { "User-Agent": UA, Cookie: cookie, Accept: "*/*" },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const crumb = (await crumbRes.text()).trim();
+          if (crumbRes.ok && crumb && crumb.length <= 80 && !/[<{]|too many/i.test(crumb)) {
+            yahooSession = { cookie, crumb, exp: Date.now() + 45 * 60 * 1000 };
+            return yahooSession;
+          }
+          lastErr = new Error(`Yahoo: crumb inválido (${host} ${crumbRes.status})`);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+    } catch (err) {
+      lastErr = err;
+    }
   }
-  yahooSession = { cookie, crumb, exp: Date.now() + 45 * 60 * 1000 };
-  return yahooSession;
+  throw lastErr;
 }
 
 async function getYahooSession(force = false) {
   if (!force && yahooSession.crumb && yahooSession.exp > Date.now()) return yahooSession;
-  if (!force && yahooSessionPromise) return yahooSessionPromise;
+  if (yahooSessionPromise) return yahooSessionPromise;
+  if (!force && yahooSessionFailUntil > Date.now()) throw new Error("Yahoo: sessão em pausa após falha");
   yahooSessionPromise = refreshYahooSession()
     .catch((err) => {
       yahooSession = { cookie: "", crumb: "", exp: 0 };
+      yahooSessionFailUntil = Date.now() + 60_000;
       throw err;
     })
     .finally(() => {
@@ -119,6 +142,19 @@ async function fetchJson(url, { auth = false } = {}) {
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
+}
+
+/** Tenta query1 e depois query2. `path` começa em "/". */
+async function fetchYahoo(path, opts) {
+  let lastErr;
+  for (const host of YH_HOSTS) {
+    try {
+      return await fetchJson(`https://${host}${path}`, opts);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 function num(value) {
@@ -175,29 +211,21 @@ function rawNum(obj) {
   return null;
 }
 
+const EMPTY_FUND = { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+
 async function loadFundamentalsFromQuoteSummary(symbol) {
-  const url =
-    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
+  const path =
+    `/v10/finance/quoteSummary/${encodeURIComponent(symbol)}` +
     `?modules=defaultKeyStatistics,summaryDetail,financialData`;
-  const json = await fetchJson(url, { auth: true });
+  const json = await fetchYahoo(path, { auth: true });
   const result = json.quoteSummary?.result?.[0];
   if (!result) throw new Error("sem quoteSummary");
   const dks = result.defaultKeyStatistics ?? {};
   const sd = result.summaryDetail ?? {};
   const fd = result.financialData ?? {};
 
-  const eps =
-    rawNum(dks.trailingEps) ??
-    rawNum(fd.trailingEps) ??
-    rawNum(dks.epsTrailingTwelveMonths) ??
-    null;
-  const peReported =
-    rawNum(sd.trailingPE) ??
-    rawNum(dks.trailingPE) ??
-    rawNum(fd.trailingPE) ??
-    rawNum(sd.forwardPE) ??
-    rawNum(dks.forwardPE) ??
-    null;
+  const eps = rawNum(dks.trailingEps) ?? rawNum(fd.trailingEps) ?? rawNum(dks.epsTrailingTwelveMonths) ?? null;
+  const peReported = rawNum(sd.trailingPE) ?? rawNum(dks.trailingPE) ?? rawNum(fd.trailingPE) ?? null;
   const ter = rawNum(dks.annualReportExpenseRatio);
   return {
     eps,
@@ -208,16 +236,36 @@ async function loadFundamentalsFromQuoteSummary(symbol) {
   };
 }
 
+async function loadFundamentalsFromQuote(symbol) {
+  const json = await fetchYahoo(`/v7/finance/quote?symbols=${encodeURIComponent(symbol)}`, { auth: true });
+  const q = json.quoteResponse?.result?.[0];
+  if (!q) throw new Error("sem quote");
+  const eps = rawNum(q.epsTrailingTwelveMonths);
+  const pe = rawNum(q.trailingPE);
+  const ter = rawNum(q.annualReportExpenseRatio);
+  return {
+    eps,
+    epsAsOf: null,
+    peReported: pe != null && pe > 0 ? pe : null,
+    peAsOf: null,
+    ter: ter != null && ter > 0 ? Math.round(ter * 10000) / 100 : null,
+  };
+}
+
+/** Não precisa de cookie/crumb, por isso funciona mesmo quando a sessão Yahoo falha. */
 async function loadFundamentalsFromTimeseries(symbol) {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 800 * 24 * 3600;
-  const url =
-    `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}` +
-    `?symbol=${encodeURIComponent(symbol)}&type=trailingDilutedEPS,trailingPeRatio,annualReportExpenseRatio&period1=${start}&period2=${now}`;
-  const json = await fetchJson(url, { auth: true });
+  const path =
+    `/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}` +
+    `?symbol=${encodeURIComponent(symbol)}&type=trailingDilutedEPS,trailingBasicEPS,trailingPeRatio,annualReportExpenseRatio` +
+    `&period1=${start}&period2=${now}`;
+  const json = await fetchYahoo(path, { auth: false });
   const rows = json.timeseries?.result ?? [];
   let eps = null;
   let epsAsOf = null;
+  let epsBasic = null;
+  let epsBasicAsOf = null;
   let peReported = null;
   let peAsOf = null;
   let ter = null;
@@ -230,6 +278,13 @@ async function loadFundamentalsFromTimeseries(symbol) {
         epsAsOf = point.asOf;
       }
     }
+    if (type === "trailingBasicEPS") {
+      const point = lastPoint(row.trailingBasicEPS);
+      if (point) {
+        epsBasic = point.raw;
+        epsBasicAsOf = point.asOf;
+      }
+    }
     if (type === "trailingPeRatio") {
       const point = lastPoint(row.trailingPeRatio);
       if (point) {
@@ -239,30 +294,57 @@ async function loadFundamentalsFromTimeseries(symbol) {
     }
     if (type === "annualReportExpenseRatio") {
       const point = lastPoint(row.annualReportExpenseRatio);
-      if (point && point.raw > 0) {
-        ter = Math.round(point.raw * 10000) / 100;
-      }
+      if (point && point.raw > 0) ter = Math.round(point.raw * 10000) / 100;
     }
   }
-  return { eps, epsAsOf, peReported, peAsOf, ter };
+  if (eps == null && epsBasic != null) {
+    eps = epsBasic;
+    epsAsOf = epsBasicAsOf;
+  }
+  return { eps, epsAsOf, peReported: peReported != null && peReported > 0 ? peReported : null, peAsOf, ter };
 }
 
-async function loadFundamentals(symbol) {
-  // 1) quoteSummary é mais estável para P/E e EPS
-  try {
-    const qs = await loadFundamentalsFromQuoteSummary(symbol);
-    if (qs.peReported != null || qs.eps != null) return qs;
-  } catch (err) {
-    console.error(`[fund:quoteSummary] ${symbol}`, err instanceof Error ? err.message : err);
-  }
+const FUND_SOURCES = [
+  ["timeseries", loadFundamentalsFromTimeseries],
+  ["quoteSummary", loadFundamentalsFromQuoteSummary],
+  ["quote", loadFundamentalsFromQuote],
+];
 
-  // 2) fallback para timeseries
-  try {
-    return await loadFundamentalsFromTimeseries(symbol);
-  } catch (err) {
-    console.error(`[fund:timeseries] ${symbol}`, err instanceof Error ? err.message : err);
-    return { eps: null, epsAsOf: null, peReported: null, peAsOf: null, ter: null };
+/**
+ * Tenta várias fontes do Yahoo. Só lança erro se TODAS falharem
+ * (assim uma falha temporária nunca fica em cache durante 6 horas).
+ */
+async function loadFundamentals(symbol) {
+  const errors = [];
+  let anyOk = false;
+  let ter = null;
+  for (const [name, fn] of FUND_SOURCES) {
+    try {
+      const r = await fn(symbol);
+      anyOk = true;
+      if (r.ter != null && ter == null) ter = r.ter;
+      if (r.peReported != null || r.eps != null) return { ...r, ter: r.ter ?? ter };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${name}: ${msg}`);
+      console.error(`[fund:${name}] ${symbol}`, msg);
+    }
   }
+  if (!anyOk) throw new Error(errors.join(" | "));
+  // Pedidos OK mas sem P/E (ETFs, empresas com prejuízo): resultado legítimo
+  return { ...EMPTY_FUND, ter };
+}
+
+const fundFailUntil = new Map();
+
+function getFundamentals(symbol) {
+  const until = fundFailUntil.get(symbol);
+  if (until && until > Date.now()) return Promise.resolve(EMPTY_FUND);
+  return cached(`fund:${symbol}`, FUND_TTL, () => loadFundamentals(symbol)).catch((err) => {
+    fundFailUntil.set(symbol, Date.now() + 90_000); // tenta de novo daqui a 90 s
+    console.error(`[fund] ${symbol} falhou`, err instanceof Error ? err.message : err);
+    return EMPTY_FUND;
+  });
 }
 
 function utcDate(ts) {
@@ -357,13 +439,7 @@ async function rateToEur(currency) {
 async function getQuote(symbol) {
   const [chart, fund] = await Promise.all([
     cached(`chart:${symbol}`, CHART_TTL, () => loadChart(symbol, "5y")),
-    cached(`fund:${symbol}`, FUND_TTL, () => loadFundamentals(symbol)).catch(() => ({
-      eps: null,
-      epsAsOf: null,
-      peReported: null,
-      peAsOf: null,
-      ter: null,
-    })),
+    getFundamentals(symbol),
   ]);
   const closeOnReport = fund.peAsOf ? closeOnOrBefore(chart.bars, fund.peAsOf) : null;
   const chosen = chooseLivePe(chart.price, fund.eps, fund.peReported, closeOnReport);
@@ -482,6 +558,26 @@ async function handleSearch(url, res) {
   }
 }
 
+async function handleDebug(url, res) {
+  const symbol = (url.searchParams.get("symbol") ?? "AAPL").trim().toUpperCase();
+  if (!SYMBOL.test(symbol)) return sendJson(res, { error: "Símbolo inválido." }, 400);
+  const out = { symbol, node: process.version, sources: {} };
+  try {
+    const s = await getYahooSession();
+    out.session = { ok: true, crumbLength: s.crumb.length };
+  } catch (err) {
+    out.session = { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+  for (const [name, fn] of FUND_SOURCES) {
+    try {
+      out.sources[name] = { ok: true, data: await fn(symbol) };
+    } catch (err) {
+      out.sources[name] = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  return sendJson(res, out);
+}
+
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -514,6 +610,7 @@ createServer(async (req, res) => {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     if (req.method === "GET" && url.pathname === "/api/quote") return await handleQuote(url, res);
     if (req.method === "GET" && url.pathname === "/api/search") return await handleSearch(url, res);
+    if (req.method === "GET" && url.pathname === "/api/debug") return await handleDebug(url, res);
     if (req.method === "GET") return await handleStatic(url.pathname, res);
     res.writeHead(405);
     res.end("Method not allowed");
