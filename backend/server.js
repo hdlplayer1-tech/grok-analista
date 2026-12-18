@@ -258,7 +258,7 @@ async function loadFundamentalsFromTimeseries(symbol) {
   const start = now - 800 * 24 * 3600;
   const path =
     `/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}` +
-    `?symbol=${encodeURIComponent(symbol)}&type=trailingDilutedEPS,trailingBasicEPS,trailingPeRatio,annualReportExpenseRatio` +
+    `?symbol=${encodeURIComponent(symbol)}&type=trailingDilutedEPS,trailingBasicEPS,trailingPeRatio,quarterlyDilutedEPS,quarterlyBasicEPS,annualReportExpenseRatio` +
     `&period1=${start}&period2=${now}`;
   const json = await fetchYahoo(path, { auth: false });
   const rows = json.timeseries?.result ?? [];
@@ -301,13 +301,71 @@ async function loadFundamentalsFromTimeseries(symbol) {
     eps = epsBasic;
     epsAsOf = epsBasicAsOf;
   }
-  return { eps, epsAsOf, peReported: peReported != null && peReported > 0 ? peReported : null, peAsOf, ter };
+  // Sem EPS "trailing": somar os 4 últimos trimestres
+  if (eps == null) {
+    for (const type of ["quarterlyDilutedEPS", "quarterlyBasicEPS"]) {
+      const row = rows.find((r) => r.meta?.type?.[0] === type);
+      const pts = (row?.[type] ?? [])
+        .filter((x) => typeof x?.reportedValue?.raw === "number" && typeof x.asOfDate === "string")
+        .sort((a, b) => a.asOfDate.localeCompare(b.asOfDate));
+      if (pts.length >= 4) {
+        const last4 = pts.slice(-4);
+        eps = last4.reduce((sum, x) => sum + x.reportedValue.raw, 0);
+        epsAsOf = last4[3].asOfDate;
+        break;
+      }
+    }
+  }
+  return {
+    eps,
+    epsAsOf,
+    peReported: peReported != null && peReported > 0 ? peReported : null,
+    peAsOf,
+    ter,
+    _rows: rows.map((r) => {
+      const t = r.meta?.type?.[0];
+      return { type: t, points: Array.isArray(r[t]) ? r[t].length : 0 };
+    }),
+  };
+}
+
+/** Lê o P/E diretamente da página pública do Yahoo (não usa crumb). */
+async function loadFundamentalsFromPage(symbol) {
+  const res = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/key-statistics/`, {
+    headers: {
+      "User-Agent": UA,
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`página HTTP ${res.status}`);
+  const html = await res.text();
+  const grab = (name) => {
+    const re = new RegExp(`[\\\\]*"${name}[\\\\]*"\\s*:\\s*\\{\\s*[\\\\]*"raw[\\\\]*"\\s*:\\s*(-?[0-9.]+(?:[eE][+-]?[0-9]+)?)`);
+    const m = html.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  const pe = grab("trailingPE");
+  const eps = grab("trailingEps") ?? grab("epsTrailingTwelveMonths");
+  const ter = grab("annualReportExpenseRatio");
+  if (pe == null && eps == null) {
+    throw new Error(`página sem P/E (${html.length} bytes${/consent/i.test(html) ? ", pede consentimento" : ""})`);
+  }
+  return {
+    eps,
+    epsAsOf: null,
+    peReported: pe != null && pe > 0 ? pe : null,
+    peAsOf: null,
+    ter: ter != null && ter > 0 ? Math.round(ter * 10000) / 100 : null,
+  };
 }
 
 const FUND_SOURCES = [
   ["timeseries", loadFundamentalsFromTimeseries],
   ["quoteSummary", loadFundamentalsFromQuoteSummary],
   ["quote", loadFundamentalsFromQuote],
+  ["page", loadFundamentalsFromPage],
 ];
 
 /**
@@ -316,22 +374,25 @@ const FUND_SOURCES = [
  */
 async function loadFundamentals(symbol) {
   const errors = [];
-  let anyOk = false;
+  let confirmedEmpty = false;
   let ter = null;
   for (const [name, fn] of FUND_SOURCES) {
     try {
       const r = await fn(symbol);
-      anyOk = true;
       if (r.ter != null && ter == null) ter = r.ter;
-      if (r.peReported != null || r.eps != null) return { ...r, ter: r.ter ?? ter };
+      if (r.peReported != null || r.eps != null) {
+        return { eps: r.eps, epsAsOf: r.epsAsOf, peReported: r.peReported, peAsOf: r.peAsOf, ter: r.ter ?? ter };
+      }
+      // Uma resposta vazia só é "legítima" (ETF, prejuízo) se vier de uma fonte completa;
+      // o timeseries vazio pode ser só bloqueio, por isso não conta.
+      if (name !== "timeseries") confirmedEmpty = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       errors.push(`${name}: ${msg}`);
       console.error(`[fund:${name}] ${symbol}`, msg);
     }
   }
-  if (!anyOk) throw new Error(errors.join(" | "));
-  // Pedidos OK mas sem P/E (ETFs, empresas com prejuízo): resultado legítimo
+  if (!confirmedEmpty) throw new Error(errors.join(" | ") || "sem dados");
   return { ...EMPTY_FUND, ter };
 }
 
