@@ -29,6 +29,12 @@ const FX_FALLBACK = {
   HKD: 0.12,
 };
 
+function errMsg(err) {
+  if (!(err instanceof Error)) return String(err);
+  const c = err.cause;
+  return c ? `${err.message} (${c.code || c.name || ""} ${c.message || ""})`.trim() : err.message;
+}
+
 const cache = new Map();
 
 function cached(key, ttl, fn) {
@@ -361,10 +367,83 @@ async function loadFundamentalsFromPage(symbol) {
   };
 }
 
+/** Yahoo -> código de bolsa do Google Finance */
+const GOOGLE_EXCH = {
+  NS: "NSE", BO: "BOM", LS: "ELI", SA: "BVMF", PA: "EPA", AS: "AMS", MI: "BIT", DE: "ETR", F: "FRA",
+  L: "LON", T: "TYO", HK: "HKG", SW: "SWX", ST: "STO", CO: "CPH", OL: "OSL", MC: "BME", BR: "EBR",
+  TO: "TSE", V: "CVE", AX: "ASX", HE: "HEL", VI: "VIE", IR: "ISE", SI: "SGX", KS: "KRX", TW: "TPE",
+  SS: "SHA", SZ: "SHE", MX: "BMV", JO: "JSE", TA: "TLV",
+};
+
+function parseNumber(text) {
+  const n = Number(String(text).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+async function googleFinancePe(code) {
+  const res = await fetch(`https://www.google.com/finance/quote/${encodeURIComponent(code)}?hl=en`, {
+    headers: {
+      "User-Agent": UA,
+      Accept: "text/html",
+      "Accept-Language": "en-US,en;q=0.9",
+      Cookie: "CONSENT=YES+cb.20230101-00-p0.en+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg",
+    },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`Google ${code} HTTP ${res.status}`);
+  const html = await res.text();
+  const idx = html.indexOf("P/E ratio");
+  if (idx < 0) throw new Error(`Google ${code}: sem campo P/E (${html.length} bytes${/consent/i.test(html) ? ", consentimento" : ""})`);
+  const chunk = html.slice(idx, idx + 2500);
+  const m = chunk.match(/>\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)\s*</);
+  return m ? parseNumber(m[1]) : null; // null = Google mostra "—" (prejuízo / ETF)
+}
+
+async function loadFundamentalsFromGoogle(symbol) {
+  const dot = symbol.lastIndexOf(".");
+  const suffix = dot > 0 ? symbol.slice(dot + 1) : "";
+  let codes;
+  if (suffix) {
+    const exch = GOOGLE_EXCH[suffix];
+    if (!exch) throw new Error(`Google: bolsa .${suffix} não mapeada`);
+    codes = [`${symbol.slice(0, dot).replace(/-/g, ".")}:${exch}`];
+  } else {
+    const base = symbol.replace(/-/g, ".");
+    codes = [`${base}:NASDAQ`, `${base}:NYSE`, `${base}:NYSEARCA`, `${base}:NYSEAMERICAN`];
+  }
+  let lastErr = null;
+  for (const code of codes) {
+    try {
+      const pe = await googleFinancePe(code);
+      return { eps: null, epsAsOf: null, peReported: pe != null && pe > 0 ? pe : null, peAsOf: null, ter: null };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error("Google: sem resultado");
+}
+
+async function loadFundamentalsFromNasdaq(symbol) {
+  if (symbol.includes(".") || symbol.includes("=") || symbol.startsWith("^")) throw new Error("Nasdaq: só ações dos EUA");
+  const res = await fetch(`https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/summary?assetclass=stocks`, {
+    headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Nasdaq HTTP ${res.status}`);
+  const json = await res.json();
+  const data = json?.data?.summaryData;
+  if (!data) throw new Error("Nasdaq: sem dados");
+  const pe = parseNumber(String(data.PERatio?.value ?? "").replace(/[^0-9.,-]/g, ""));
+  const eps = parseNumber(String(data.EarningsPerShare?.value ?? "").replace(/[^0-9.,-]/g, ""));
+  return { eps, epsAsOf: null, peReported: pe != null && pe > 0 ? pe : null, peAsOf: null, ter: null };
+}
+
 const FUND_SOURCES = [
   ["timeseries", loadFundamentalsFromTimeseries],
   ["quoteSummary", loadFundamentalsFromQuoteSummary],
   ["quote", loadFundamentalsFromQuote],
+  ["nasdaq", loadFundamentalsFromNasdaq],
+  ["google", loadFundamentalsFromGoogle],
   ["page", loadFundamentalsFromPage],
 ];
 
@@ -387,7 +466,7 @@ async function loadFundamentals(symbol) {
       // o timeseries vazio pode ser só bloqueio, por isso não conta.
       if (name !== "timeseries") confirmedEmpty = true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errMsg(err);
       errors.push(`${name}: ${msg}`);
       console.error(`[fund:${name}] ${symbol}`, msg);
     }
@@ -403,7 +482,7 @@ function getFundamentals(symbol) {
   if (until && until > Date.now()) return Promise.resolve(EMPTY_FUND);
   return cached(`fund:${symbol}`, FUND_TTL, () => loadFundamentals(symbol)).catch((err) => {
     fundFailUntil.set(symbol, Date.now() + 90_000); // tenta de novo daqui a 90 s
-    console.error(`[fund] ${symbol} falhou`, err instanceof Error ? err.message : err);
+    console.error(`[fund] ${symbol} falhou`, errMsg(err));
     return EMPTY_FUND;
   });
 }
@@ -627,13 +706,13 @@ async function handleDebug(url, res) {
     const s = await getYahooSession();
     out.session = { ok: true, crumbLength: s.crumb.length };
   } catch (err) {
-    out.session = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    out.session = { ok: false, error: errMsg(err) };
   }
   for (const [name, fn] of FUND_SOURCES) {
     try {
       out.sources[name] = { ok: true, data: await fn(symbol) };
     } catch (err) {
-      out.sources[name] = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      out.sources[name] = { ok: false, error: errMsg(err) };
     }
   }
   return sendJson(res, out);
