@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import https from "node:https";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -337,16 +338,12 @@ async function loadFundamentalsFromTimeseries(symbol) {
 
 /** Lê o P/E diretamente da página pública do Yahoo (não usa crumb). */
 async function loadFundamentalsFromPage(symbol) {
-  const res = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/key-statistics/`, {
-    headers: {
-      "User-Agent": UA,
-      Accept: "text/html,application/xhtml+xml",
-      "Accept-Language": "en-US,en;q=0.9",
-    },
-    signal: AbortSignal.timeout(15_000),
+  const { status, text: html } = await fetchText(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/key-statistics/`, {
+    "User-Agent": UA,
+    Accept: "text/html,application/xhtml+xml",
+    "Accept-Language": "en-US,en;q=0.9",
   });
-  if (!res.ok) throw new Error(`página HTTP ${res.status}`);
-  const html = await res.text();
+  if (status !== 200) throw new Error(`página HTTP ${status}`);
   const grab = (name) => {
     const re = new RegExp(`[\\\\]*"${name}[\\\\]*"\\s*:\\s*\\{\\s*[\\\\]*"raw[\\\\]*"\\s*:\\s*(-?[0-9.]+(?:[eE][+-]?[0-9]+)?)`);
     const m = html.match(re);
@@ -376,24 +373,52 @@ const GOOGLE_EXCH = {
 };
 
 function parseNumber(text) {
-  const n = Number(String(text).replace(/,/g, ""));
+  const t = String(text ?? "").replace(/[^0-9.,-]/g, "").replace(/,/g, "");
+  if (!t || t === "-" || t === ".") return null;
+  const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
 
-async function googleFinancePe(code) {
-  const res = await fetch(`https://www.google.com/finance/quote/${encodeURIComponent(code)}?hl=en`, {
-    headers: {
-      "User-Agent": UA,
-      Accept: "text/html",
-      "Accept-Language": "en-US,en;q=0.9",
-      Cookie: "CONSENT=YES+cb.20230101-00-p0.en+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg",
-    },
-    signal: AbortSignal.timeout(12_000),
+/** GET por https com limite de cabeçalhos alto (o Yahoo devolve cabeçalhos enormes). */
+function fetchText(url, headers = {}, redirects = 3) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        path: u.pathname + u.search,
+        method: "GET",
+        headers: { "Accept-Encoding": "identity", ...headers },
+        maxHeaderSize: 1024 * 1024,
+        timeout: 15_000,
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+          res.resume();
+          return resolve(fetchText(new URL(res.headers.location, url).href, headers, redirects - 1));
+        }
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }));
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
   });
-  if (!res.ok) throw new Error(`Google ${code} HTTP ${res.status}`);
-  const html = await res.text();
+}
+
+async function googleFinancePe(code) {
+  const { status, text: html } = await fetchText(`https://www.google.com/finance/quote/${encodeURIComponent(code)}?hl=en&gl=US`, {
+    "User-Agent": UA,
+    Accept: "text/html",
+    "Accept-Language": "en-US,en;q=0.9",
+    Cookie: "CONSENT=PENDING+987; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmRlIAEaBgiAo_CmBg",
+  });
+  const title = (html.match(/<title>([^<]{0,80})/i)?.[1] ?? "").trim();
+  if (status !== 200) throw new Error(`${code} HTTP ${status} "${title}"`);
   const idx = html.indexOf("P/E ratio");
-  if (idx < 0) throw new Error(`Google ${code}: sem campo P/E (${html.length} bytes${/consent/i.test(html) ? ", consentimento" : ""})`);
+  if (idx < 0) throw new Error(`${code}: sem campo P/E ("${title}", ${html.length} bytes)`);
   const chunk = html.slice(idx, idx + 2500);
   const m = chunk.match(/>\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)\s*</);
   return m ? parseNumber(m[1]) : null; // null = Google mostra "—" (prejuízo / ETF)
@@ -409,32 +434,76 @@ async function loadFundamentalsFromGoogle(symbol) {
     codes = [`${symbol.slice(0, dot).replace(/-/g, ".")}:${exch}`];
   } else {
     const base = symbol.replace(/-/g, ".");
-    codes = [`${base}:NASDAQ`, `${base}:NYSE`, `${base}:NYSEARCA`, `${base}:NYSEAMERICAN`];
+    codes = [`${base}:NASDAQ`, `${base}:NYSE`, `${base}:NYSEARCA`];
   }
-  let lastErr = null;
+  const errors = [];
   for (const code of codes) {
     try {
       const pe = await googleFinancePe(code);
       return { eps: null, epsAsOf: null, peReported: pe != null && pe > 0 ? pe : null, peAsOf: null, ter: null };
     } catch (err) {
-      lastErr = err;
+      errors.push(errMsg(err));
     }
   }
-  throw lastErr ?? new Error("Google: sem resultado");
+  throw new Error("Google: " + errors.join(" | "));
+}
+
+async function nasdaqGet(path) {
+  const { status, text } = await fetchText(`https://api.nasdaq.com${path}`, {
+    "User-Agent": UA,
+    Accept: "application/json, text/plain, */*",
+    Origin: "https://www.nasdaq.com",
+    Referer: "https://www.nasdaq.com/",
+  });
+  if (status !== 200) throw new Error(`Nasdaq HTTP ${status}`);
+  return JSON.parse(text);
 }
 
 async function loadFundamentalsFromNasdaq(symbol) {
   if (symbol.includes(".") || symbol.includes("=") || symbol.startsWith("^")) throw new Error("Nasdaq: só ações dos EUA");
-  const res = await fetch(`https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/summary?assetclass=stocks`, {
-    headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`Nasdaq HTTP ${res.status}`);
-  const json = await res.json();
-  const data = json?.data?.summaryData;
-  if (!data) throw new Error("Nasdaq: sem dados");
-  const pe = parseNumber(String(data.PERatio?.value ?? "").replace(/[^0-9.,-]/g, ""));
-  const eps = parseNumber(String(data.EarningsPerShare?.value ?? "").replace(/[^0-9.,-]/g, ""));
+  const sym = encodeURIComponent(symbol);
+  let pe = null;
+  let eps = null;
+  let found = false;
+  let keys = "";
+
+  try {
+    const json = await nasdaqGet(`/api/quote/${sym}/summary?assetclass=stocks`);
+    const data = json?.data?.summaryData;
+    if (data && typeof data === "object") {
+      keys = Object.keys(data).join(",");
+      for (const [key, item] of Object.entries(data)) {
+        const label = `${key} ${item?.label ?? ""}`;
+        if (/p\/?e.?ratio/i.test(label) && !/forward/i.test(label)) {
+          found = true;
+          pe = parseNumber(item?.value);
+        }
+        if (/earnings.?per.?share|^eps/i.test(label) && !/forward/i.test(label)) {
+          found = true;
+          eps = parseNumber(item?.value);
+        }
+      }
+    }
+  } catch (err) {
+    keys = `summary: ${errMsg(err)}`;
+  }
+
+  // Alternativa: EPS dos últimos 4 trimestres reportados
+  if (pe == null && eps == null) {
+    try {
+      const json = await nasdaqGet(`/api/company/${sym}/earnings-surprise`);
+      const rows = json?.data?.earningsSurpriseTable?.rows ?? [];
+      const vals = rows.map((r) => parseNumber(r?.eps)).filter((v) => v != null).slice(0, 4);
+      if (vals.length === 4) {
+        eps = vals.reduce((a, b) => a + b, 0);
+        found = true;
+      }
+    } catch (err) {
+      keys += ` | earnings: ${errMsg(err)}`;
+    }
+  }
+
+  if (!found) throw new Error(`Nasdaq: sem P/E nem EPS (${keys.slice(0, 200)})`);
   return { eps, epsAsOf: null, peReported: pe != null && pe > 0 ? pe : null, peAsOf: null, ter: null };
 }
 
